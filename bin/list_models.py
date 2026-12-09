@@ -63,6 +63,13 @@ FALLBACK_CATALOG = {
         ("o4-mini", "o4-mini"),
         ("gpt-4o-mini", "GPT-4o Mini"),
     ],
+    "qwen": [
+        ("qwen-vl-max", "Qwen VL Max"),
+        ("qwen-vl-plus", "Qwen VL Plus"),
+        ("qwen-vl-ocr", "Qwen VL OCR"),
+        ("qwen2.5-vl-72b-instruct", "Qwen 2.5 VL 72B"),
+    ],
+    "local": [],
 }
 
 
@@ -283,6 +290,28 @@ def describe_model(vendor: str, model_id: str, display: str, lang: str, source: 
                 else "OpenAI GPT-4o — strong all-rounder for UI/UX feedback, tables/JSON extraction, and general vision."
             )
 
+    elif vendor == "qwen":
+        tier = "Vision · Qwen"
+        summary = (
+            "Qwen multimodal visjonsmodell for OCR, kode, UI-forståelse og generell analyse."
+            if is_no
+            else "Qwen multimodal vision model for OCR, code, UI understanding, and general analysis."
+        )
+    elif vendor == "local":
+        tier = "Vision · Local"
+        summary = (
+            "Lokal/LAN OpenAI-kompatibel modell (kjører privat på egen maskinvare)."
+            if is_no
+            else "Local/LAN OpenAI-compatible model running privately on your own hardware."
+        )
+    elif vendor == "opencode":
+        tier = "Agent · OpenCode"
+        summary = (
+            "Modell konfigurert i OpenCode CLI."
+            if is_no
+            else "Model configured in OpenCode CLI."
+        )
+
     requires_api = False
     auth_badge = "CLI / API"
     auth_note = ""
@@ -325,10 +354,43 @@ def describe_model(vendor: str, model_id: str, display: str, lang: str, source: 
         if "gpt-oss" in low:
             auth_badge = "CLI (Pro)"
             auth_note = "Inkludert i agy CLI." if is_no else "Included in agy CLI."
+        elif shutil.which("codex"):
+            auth_badge = "CLI / API"
+            auth_note = (
+                "Støtter installert codex CLI eller OpenAI API-nøkkel."
+                if is_no
+                else "Works with installed codex CLI or OpenAI API key."
+            )
         else:
             requires_api = True
             auth_badge = "Requires API"
             auth_note = "Krever separat OpenAI API-nøkkel." if is_no else "Requires a separate OpenAI API key."
+    elif vendor == "qwen":
+        if shutil.which("qwen"):
+            auth_badge = "CLI / API"
+            auth_note = (
+                "Bruker installert Qwen Code CLI (inkl. din lokale ~/.qwen-modell) eller DashScope API-nøkkel."
+                if is_no
+                else "Uses installed Qwen Code CLI (including your local ~/.qwen model) or DashScope API key."
+            )
+        else:
+            requires_api = True
+            auth_badge = "Requires API"
+            auth_note = "Krever DashScope API-nøkkel eller installert qwen CLI." if is_no else "Requires DashScope API key or installed qwen CLI."
+    elif vendor == "local":
+        auth_badge = "Local"
+        auth_note = (
+            "Direkte mot lokal/LAN OpenAI-kompatibel LLM (ingen sky-API-nøkkel nødvendig)."
+            if is_no
+            else "Direct to local/LAN OpenAI-compatible LLM (no cloud API key needed)."
+        )
+    elif vendor == "opencode":
+        auth_badge = "CLI"
+        auth_note = (
+            "Kjøres via installert OpenCode CLI."
+            if is_no
+            else "Runs via installed OpenCode CLI."
+        )
 
     parts = [f"{display} ({model_id}) — {summary}"]
     if effort_desc:
@@ -395,10 +457,12 @@ def fetch_agy_models() -> dict[str, list[tuple[str, str]]]:
 
 def _format_grok_display(mid: str) -> str:
     low = mid.lower()
-    m = re.match(r"^grok-([0-9]+(?:\.[0-9]+)?)(.*)$", low)
+    m = re.match(r"^grok-([0-9]+(?:[.-][0-9]+)?)(.*)$", low)
     if not m:
         return mid.replace("-", " ").title()
     ver, rest = m.group(1), m.group(2)
+    if "-" in ver and not re.match(r"^\d+-\d{4}$", ver):
+        ver = ver.replace("-", ".")
     rest = re.sub(r"-\d{4}\b", "", rest)  # drop date suffix like -0309 from label
     if "non-reasoning" in rest:
         return f"Grok {ver} Non-Reasoning"
@@ -491,6 +555,88 @@ def fetch_grok_models() -> list[tuple[str, str]]:
     return merged
 
 
+def fetch_local_and_agent_models() -> dict[str, list[tuple[str, str]]]:
+    out: dict[str, list[tuple[str, str]]] = {"local": [], "qwen": [], "opencode": []}
+    seen_local: set[str] = set()
+    seen_qwen: set[str] = set()
+    seen_oc: set[str] = set()
+
+    # Load discovered local models from vision_api.discover_local_config()
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import vision_api as va
+
+        lcfg = va.discover_local_config()
+        for m in lcfg.get("models") or []:
+            mid = str(m.get("id") or "").strip()
+            disp = str(m.get("label") or mid).strip()
+            src = str(m.get("source") or "")
+            slug = str(m.get("providerSlug") or "")
+            if not mid:
+                continue
+            if mid not in seen_local:
+                seen_local.add(mid)
+                out["local"].append((mid, disp))
+            if (src == "qwen" or mid.lower().startswith("qwen")) and mid not in seen_qwen:
+                seen_qwen.add(mid)
+                out["qwen"].append((mid, disp))
+            if src == "opencode" and slug:
+                oc_id = f"{slug}/{mid}"
+                if oc_id not in seen_oc:
+                    seen_oc.add(oc_id)
+                    out["opencode"].append((oc_id, disp))
+    except Exception:
+        pass
+
+    # Also read OpenCode provider/model entries directly so deduplication against ~/.qwen doesn't hide them
+    oc_path = os.path.expanduser("~/.config/opencode/opencode.json")
+    if os.path.isfile(oc_path):
+        try:
+            with open(oc_path, "r", encoding="utf-8") as f:
+                oc_cfg = json.load(f)
+            oc_providers = oc_cfg.get("provider") if isinstance(oc_cfg, dict) else None
+            if isinstance(oc_providers, dict):
+                for slug, pdata in oc_providers.items():
+                    if not isinstance(pdata, dict):
+                        continue
+                    models_map = pdata.get("models")
+                    if not isinstance(models_map, dict):
+                        continue
+                    for mid, minfo in models_map.items():
+                        oc_id = f"{slug}/{mid}"
+                        if oc_id in seen_oc:
+                            continue
+                        seen_oc.add(oc_id)
+                        disp = (minfo.get("name") if isinstance(minfo, dict) else "") or mid
+                        out["opencode"].append((oc_id, str(disp)))
+        except Exception:
+            pass
+
+    # Also read `ollama list` if ollama is installed
+    if shutil.which("ollama"):
+        try:
+            proc = subprocess.run(
+                ["ollama", "list"],
+                capture_output=True,
+                text=True,
+                timeout=4,
+                check=False,
+            )
+            for line in _clean_lines(proc.stdout)[1:]:
+                parts = line.split()
+                if not parts:
+                    continue
+                mid = parts[0].strip()
+                if not mid or mid in seen_local:
+                    continue
+                seen_local.add(mid)
+                out["local"].append((mid, f"Ollama · {mid}"))
+        except Exception:
+            pass
+
+    return out
+
+
 def build_catalog(lang: str, runtime_dir: str, force_refresh: bool) -> dict[str, list[dict]]:
     cache_path = os.path.join(runtime_dir, f"models-catalog-{lang}.json")
     if not force_refresh and os.path.isfile(cache_path):
@@ -499,26 +645,35 @@ def build_catalog(lang: str, runtime_dir: str, force_refresh: bool) -> dict[str,
             if age < 600:
                 with open(cache_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                if isinstance(data, dict) and "gemini" in data:
+                if isinstance(data, dict) and "gemini" in data and "local" in data and "qwen" in data:
                     return data
         except Exception:
             pass
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         f_agy = pool.submit(fetch_agy_models)
         f_grok = pool.submit(fetch_grok_models)
+        f_local = pool.submit(fetch_local_and_agent_models)
         agy_map = f_agy.result()
         grok_list = f_grok.result()
+        local_map = f_local.result()
 
     live_by_vendor = {
         "gemini": agy_map.get("gemini", []),
         "anthropic": agy_map.get("anthropic", []),
         "xai": grok_list,
         "openai": agy_map.get("openai", []),
+        "qwen": local_map.get("qwen", []),
+        "local": local_map.get("local", []),
+        "opencode": local_map.get("opencode", []),
     }
 
+    vendors = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
+    if shutil.which("opencode") or live_by_vendor["opencode"]:
+        vendors.append("opencode")
+
     result: dict[str, list[dict]] = {}
-    for vendor in ("gemini", "anthropic", "xai", "openai"):
+    for vendor in vendors:
         entries: list[dict] = []
         seen: set[str] = set()
         live = live_by_vendor.get(vendor, [])
@@ -527,14 +682,14 @@ def build_catalog(lang: str, runtime_dir: str, force_refresh: bool) -> dict[str,
                 if mid not in seen:
                     seen.add(mid)
                     entries.append(describe_model(vendor, mid, disp, lang, "live"))
-            # For OpenAI, also append standard vision API models alongside any agy gpt-oss
-            if vendor == "openai":
-                for mid, disp in FALLBACK_CATALOG["openai"]:
+            # For OpenAI and Qwen, also append curated cloud vision models alongside local/CLI models
+            if vendor in ("openai", "qwen"):
+                for mid, disp in FALLBACK_CATALOG.get(vendor, []):
                     if mid not in seen:
                         seen.add(mid)
                         entries.append(describe_model(vendor, mid, disp, lang, "catalog"))
         else:
-            for mid, disp in FALLBACK_CATALOG[vendor]:
+            for mid, disp in FALLBACK_CATALOG.get(vendor, []):
                 if mid not in seen:
                     seen.add(mid)
                     entries.append(describe_model(vendor, mid, disp, lang, "catalog"))

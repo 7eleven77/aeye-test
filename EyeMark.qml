@@ -1,9 +1,10 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // Canonical Aeye "Utvalg" brand mark (direction 2 from brand/logo/capture-icon-*):
 // Solid sculptural eye framed by four crisp square screenshot corner brackets.
-// Adapts live to the active Omarchy theme (Color.foreground / Color.accent):
+// Adapts live to the active Omarchy theme (Commons.Color.foreground / Commons.Color.accent):
 // - Idle: crisp cutout pupil through the solid eye.
 // - Active: pupil illuminates in the live theme accentColor.
 // - Scanning: horizontal scan slit across the eye + pulsing accent pupil.
@@ -11,9 +12,9 @@ import qs.Commons
 Item {
   id: mark
 
-  property color color: Color.foreground
-  property color accentColor: Color.accent
-  property color readyColor: Color.accent
+  property color color: Commons.Color.foreground
+  property color accentColor: Commons.Color.accent
+  property color readyColor: Commons.Color.accent
   property bool active: false
   property bool scanning: false
   property bool ready: false

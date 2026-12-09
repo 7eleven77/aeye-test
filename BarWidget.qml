@@ -31,7 +31,7 @@ BarWidget {
   readonly property bool minimalMode: svc ? svc.minimalMode === true : false
   readonly property bool showReason: svc ? svc.showReason === true : false
   readonly property bool systemDebug: svc ? svc.systemDebug === true : false
-  readonly property bool agentMemory: svc ? svc.agentMemory !== false : true
+  readonly property bool agentMemory: svc ? svc.agentMemory === true : false
   readonly property bool autoDelegate: svc ? svc.autoDelegate !== false : true
   readonly property string activeLang: svc ? String(svc.activeLang || "en") : "en"
   readonly property string localeDisplayLabel: svc ? String(svc.localeDisplayLabel || "Auto (EN)") : "Auto (EN)"
@@ -54,7 +54,7 @@ BarWidget {
   readonly property bool hasFileContext: contextFile.replace(/^\s+|\s+$/g, "").length > 0
   readonly property bool hasAnyContext: hasNoteContext || hasFileContext
 
-  // Live Omarchy theme. `dim` is opaque secondary text, not Color.muted.
+  // Live Omarchy theme. `dim` is opaque secondary text, not Commons.Color.muted.
   // On some themes muted is a near-background surface and cannot be read.
   readonly property color fg: Commons.Color.popups.text
   readonly property color bg: Commons.Color.popups.background
@@ -149,9 +149,11 @@ BarWidget {
     apiSec:        { en: "Providers & API Keys", no: "AI-tilbydere & API-nøkler", sv: "Leverantörer & API-nycklar", da: "Udbydere & API-nøgler", de: "Anbieter & API-Keys", fr: "Fournisseurs & clés API", es: "Proveedores y claves API", pt: "Provedores e chaves API", it: "Provider e chiavi API", pl: "Dostawcy i klucze API", ja: "プロバイダーとAPIキー", zh: "服务商与 API 密钥" },
     apiHint:       { en: "Uses Omarchy Agent auth automatically; set manual keys if missing.", no: "Bruker Omarchy-agenter automatisk; legg inn manuell nøkkel hvis den mangler.", sv: "Använder Omarchy-agenter automatiskt; ange manuell nyckel vid behov.", da: "Bruger Omarchy-agenter automatisk; angiv manuel nøgle hvis den mangler.", de: "Nutzt Omarchy-Agenten automatisch; manuelle Keys bei Bedarf setzen.", fr: "Utilise les agents Omarchy automatiquement ; clé manuelle si absente.", es: "Usa agentes de Omarchy automáticamente; añade clave manual si falta.", pt: "Usa agentes do Omarchy automaticamente; defina chave manual se faltar.", it: "Usa gli agenti Omarchy automaticamente; imposta chiave manuale se manca.", pl: "Używa agentów Omarchy automatycznie; wpisz klucz ręcznie jeśli brak.", ja: "Omarchyエージェント認証を自動利用（未設定時は手動キー入力）", zh: "自动使用 Omarchy 代理认证；缺失时可手动输入密钥" },
     keyPlaceholder:{ en: "Paste API key…", no: "Lim inn API-nøkkel…", sv: "Klistra in API-nyckel…", da: "Indsæt API-nøgle…", de: "API-Key einfügen…", fr: "Coller la clé API…", es: "Pegar clave API…", pt: "Colar chave API…", it: "Incolla chiave API…", pl: "Wklej klucz API…", ja: "APIキーを貼り付け…", zh: "粘贴 API 密钥…" },
+    localKeyPlaceholder: { en: "URL (http://host:port/v1) or bearer key…", no: "URL (http://host:port/v1) eller nøkkel…", sv: "URL (http://host:port/v1) eller nyckel…", da: "URL (http://host:port/v1) eller nøgle…", de: "URL (http://host:port/v1) oder Key…", fr: "URL (http://host:port/v1) ou clé…", es: "URL (http://host:port/v1) o clave…", pt: "URL (http://host:port/v1) ou chave…", it: "URL (http://host:port/v1) o chiave…", pl: "URL (http://host:port/v1) lub klucz…", ja: "URL (http://host:port/v1) またはキー…", zh: "URL (http://host:port/v1) 或密钥…" },
     saveKey:       { en: "Save", no: "Lagre", sv: "Spara", da: "Gem", de: "Speichern", fr: "Enregistrer", es: "Guardar", pt: "Salvar", it: "Salva", pl: "Zapisz", ja: "保存", zh: "保存" },
     clearKey:      { en: "Clear", no: "Fjern", sv: "Rensa", da: "Ryd", de: "Löschen", fr: "Effacer", es: "Borrar", pt: "Limpar", it: "Rimuovi", pl: "Usuń", ja: "削除", zh: "清除" },
     setKey:        { en: "Set key", no: "Sett nøkkel", sv: "Ange nyckel", da: "Angiv nøgle", de: "Key setzen", fr: "Définir", es: "Configurar", pt: "Definir", it: "Imposta", pl: "Ustaw", ja: "設定", zh: "设置" },
+    setUrl:        { en: "Set URL", no: "Sett URL", sv: "Ange URL", da: "Angiv URL", de: "URL setzen", fr: "Définir URL", es: "Configurar URL", pt: "Definir URL", it: "Imposta URL", pl: "Ustaw URL", ja: "URL設定", zh: "设置 URL" },
     minSend:       { en: "Minimize on send", no: "Minimer ved sending", sv: "Minimera vid sändning", da: "Minimer ved afsendelse", de: "Beim Senden minimieren", fr: "Réduire à l'envoi", es: "Minimizar al enviar", pt: "Minimizar ao enviar", it: "Riduci all'invio", pl: "Minimalizuj po wysłaniu", ja: "送信時に最小化", zh: "发送后最小化" },
     minSendSub:    { en: "Hide HUD while thinking & notify when ready", no: "Skjul HUD under analyse og varsle når klar", sv: "Dölj HUD vid analys och avisera när klart", da: "Skjul HUD under analyse og giv besked", de: "HUD ausblenden & bei Antwort benachrichtigen", fr: "Masquer le HUD et notifier à la fin", es: "Ocultar HUD y notificar al terminar", pt: "Ocultar HUD e notificar quando pronto", it: "Nascondi HUD e notifica a risposta pronta", pl: "Ukryj HUD i powiadom po zakończeniu", ja: "解析中は最小化し完了時に通知", zh: "分析时隐藏窗口并在完成后通知" },
     autoScan:      { en: "Auto-analyze on capture", no: "Auto-analyser ved skjermbilde", sv: "Auto-analysera vid fångst", da: "Auto-analysér ved optagelse", de: "Sofort automatisch analysieren", fr: "Analyser auto à la capture", es: "Analizar automáticamente", pt: "Analisar automaticamente", it: "Analizza automaticamente", pl: "Analizuj automatycznie", ja: "撮影時に自動解析", zh: "截图后自动分析" },
@@ -191,6 +193,7 @@ BarWidget {
     tipSonnet:     { en: "Claude Sonnet 5.5 (Code & Text) — best for code debugging, stacktraces, logs, refactoring, grammar review & polished writing.", no: "Claude Sonnet 5.5 (Kode & Tekst) — best for koding, debugging av feilmeldinger/logger, refaktorering, grammatikk og god tekstskriving.", sv: "Claude Sonnet 5.5 (Kod & Text) — bäst för kod, felsökning av loggar/stacktraces, refaktorering, grammatik och skrivande.", da: "Claude Sonnet 5.5 (Kode & Tekst) — bedst til kodning, fejlfinding af logs/stacktraces, grammatik og velformuleret tekst.", de: "Claude Sonnet 5.5 (Code & Text) — top für Code, Stacktraces, Logs, Refactoring, Grammatikprüfung & präzises Schreiben.", fr: "Claude Sonnet 5.5 (Code & Texte) — top pour le code, bugs, logs, grammaire et rédaction soignée.", es: "Claude Sonnet 5.5 (Código y Texto) — ideal para código, depuración, logs, gramática y redacción cuidada.", pt: "Claude Sonnet 5.5 (Código e Texto) — ótimo para código, depuração, logs, revisão gramatical e escrita clara.", it: "Claude Sonnet 5.5 (Codice e Testo) — top per codice, debug, log, grammatica e scrittura curata.", pl: "Claude Sonnet 5.5 (Kod i Tekst) — świetny do kodu, debugowania logów, refaktoryzacji, gramatyki i pisania.", ja: "Claude Sonnet 5.5（コード・文章）— コード解析、エラーログ修正、文法チェック、自然な文章作成に最適です。", zh: "Claude Sonnet 5.5（代码与写作）— 最擅长代码调试、报错日志分析、语法检查与润色写作。" },
     tipGrok:       { en: "Grok 4.7 (Realtime & Tech) — best for fresh/current topics, brand-new tool errors, blunt answers & quick tech sanity checks.", no: "Grok 4.7 (Sanntid & Rett på sak) — best for ferske nyheter/hendelser, feil i helt nye verktøy, direkte svar og raske tek-sjekker.", sv: "Grok 4.7 (Realtid & Direkt) — bäst för färska nyheter, nya verktygsfel, raka svar och snabba tekniska kontroller.", da: "Grok 4.7 (Realtid & Direkte) — bedst til aktuelle emner, helt nye fejlmeddelelser og kontante tekniske svar.", de: "Grok 4.7 (Echtzeit & Direkt) — ideal für aktuelle Themen, Fehler neuer Tools und direkte, schnörkellose Antworten.", fr: "Grok 4.7 (Temps réel & Direct) — idéal pour l'actualité récente, erreurs d'outils récents et réponses directes.", es: "Grok 4.7 (Tiempo real y Directo) — ideal para temas actuales, errores recientes y respuestas directas sin rodeos.", pt: "Grok 4.7 (Tempo real e Direto) — ótimo para novidades recentes, erros de ferramentas novas e respostas diretas.", it: "Grok 4.7 (Tempo reale e Diretto) — ideale per notizie recenti, errori di nuovi tool e risposte dirette.", pl: "Grok 4.7 (Na żywo i Konkret) — najlepszy do świeżych tematów, nowych błędów narzędzi i zwięzłych odpowiedzi.", ja: "Grok 4.7（最新情報・率直）— 最新トピック、新しいツールのエラー、簡潔で率直な技術チェックに最適です。", zh: "Grok 4.7（实时与直率）— 最适合最新资讯、新工具报错以及直截了当的技术检查。" },
     tipOpenai:     { en: "GPT-4o (UI & General) — strong all-rounder for UI/UX feedback, structured tables/JSON extraction & creative copy.", no: "GPT-4o (UI & Allround) — sterk allrounder for UI/UX-tilbakemeldinger, uthenting av tabeller/JSON og kreativ tekst.", sv: "GPT-4o (UI & Allround) — stark allroundmodell för UI/UX-feedback, tabeller/JSON och kreativ text.", da: "GPT-4o (UI & Allround) — stærk allrounder til UI/UX-feedback, tabeller/JSON og kreativ tekst.", de: "GPT-4o (UI & Allround) — starker Allrounder für UI/UX-Feedback, strukturierte Tabellen/JSON & kreative Texte.", fr: "GPT-4o (UI & Polyvalent) — très polyvalent pour l'UI/UX, l'extraction de tableaux/JSON et le texte créatif.", es: "GPT-4o (UI y General) — todoterreno ideal para feedback UI/UX, tablas/JSON y textos creativos.", pt: "GPT-4o (UI e Geral) — versátil para feedback de UI/UX, extração de tabelas/JSON e texto criativo.", it: "GPT-4o (UI e Generale) — versatile per feedback UI/UX, estrazione di tabelle/JSON e testi creativi.", pl: "GPT-4o (UI i Uniwersalny) — wszechstronny do uwag UI/UX, tabel/JSON oraz kreatywnych tekstów.", ja: "GPT-4o（UI・万能）— UI/UXレビュー、表・JSON抽出、クリエイティブな文章まで幅広く対応します。", zh: "GPT-4o（UI 与全能）— 擅长 UI/UX 反馈、表格/JSON 结构化提取和通用视觉理解。" },
+    tipQwen:       { en: "Qwen VL Max (Vision & OCR) — Alibaba's vision model with strong OCR, UI understanding & layout analysis.", no: "Qwen VL Max (Visjon & OCR) — Alibabas visjonsmodell med sterk OCR, UI-forståelse og layoutanalyse.", sv: "Qwen VL Max (Vision & OCR) — Alibabas visuella modell med stark OCR, UI-förståelse och layoutanalys.", da: "Qwen VL Max (Vision & OCR) — Alibabas visuelle model med stærk OCR, UI-forståelse og layoutanalyse.", de: "Qwen VL Max (Vision & OCR) — Alibabas Visionsmodell mit starkem OCR, UI-Verständnis und Layoutanalyse.", fr: "Qwen VL Max (Vision & OCR) — Modèle vision d'Alibaba avec un fort OCR, compréhension UI et analyse de mise en page.", es: "Qwen VL Max (Visión y OCR) — Modelo visual de Alibaba con fuerte OCR, comprensión de UI y análisis de diseño.", pt: "Qwen VL Max (Visão e OCR) — Modelo visual da Alibaba com forte OCR, compreensão de UI e análise de layout.", it: "Qwen VL Max (Visione e OCR) — Modello visivo di Alibaba con forte OCR, comprensione UI e analisi del layout.", pl: "Qwen VL Max (Wizja i OCR) — Model wizyjny Alibaba z mocnym OCR, rozumieniem UI i analizą układu.", ja: "Qwen VL Max（ビジョン・OCR）— Alibabaの視覚モデル。強力なOCR、UI理解、レイアウト分析力を備える。", zh: "Qwen VL Max（视觉与OCR）— 阿里巴巴视觉模型，具备强大的OCR、UI理解和布局分析能力。" },
     tipMinSend:    { en: "Automatically hide HUD when you press Enter and notify when the answer is ready", no: "Skjuler HUD-en automatisk når du trykker Enter og varsler når svaret er klart", sv: "Döljer HUD vid Enter och skickar notis när svaret är klart", da: "Skjuler HUD ved Enter og giver besked når svaret er klar", de: "Minimiert HUD beim Senden und benachrichtigt bei fertiger Antwort", fr: "Réduit le HUD à l'envoi et notifie dès que la réponse est prête", es: "Oculta el HUD al enviar y notifica cuando la respuesta está lista", pt: "Oculta o HUD ao enviar e notifica quando a resposta ficar pronta", it: "Nasconde il HUD all'invio e notifica quando la risposta è pronta", pl: "Ukrywa HUD po wysłaniu i powiadamia, gdy odpowiedź jest gotowa", ja: "Enter送信時にHUDを最小化し、回答完了時に通知します", zh: "按 Enter 后自动隐藏窗口，完成后发送通知" },
     tipAutoScan:   { en: "Recommended for quick lookups: analyzes immediately on capture, auto-generates 3 clickable follow-up questions (✦), and suggests switching to the best active AI model for code, grammar, charts or realtime info.", no: "Smart for rask hjelp: analyserer bildet med én gang, autogenererer 3 klikkbare oppfølgingsspørsmål (✦) og tipser om å bytte til best egnet aktiv AI-modell for kode, grammatikk, grafer eller sanntidsinfo.", sv: "Smart för snabb hjälp: analyserar direkt vid fångst, autogenererar 3 klickbara följdfrågor (✦) och tipsar om bästa aktiva AI-modell för kod, grammatik, grafer eller realtidsinfo.", da: "Smart til hurtig hjælp: analyserer med det samme, autogenererer 3 klikbare spørgsmål (✦) og foreslår den bedste aktive AI-model til kode, grammatik, grafer eller realtidsinfo.", de: "Empfohlen für schnelle Hilfe: analysiert sofort, generiert 3 klickbare Rückfragen (✦) und schlägt das beste aktive KI-Modell für Code, Grammatik, Diagramme oder Echtzeitinfos vor.", fr: "Idéal pour aller vite : analyse dès la capture, génère 3 questions (✦) et suggère le meilleur modèle IA actif pour le code, la grammaire, les graphiques ou l'actualité.", es: "Ideal para consultas rápidas: analiza al instante, genera 3 preguntas clicables (✦) y sugiere el mejor modelo IA activo para código, gramática, gráficos o info actual.", pt: "Ótimo para agilidade: analisa na hora, gera 3 perguntas clicáveis (✦) e sugere o melhor modelo de IA ativo para código, gramática, gráficos ou informações recentes.", it: "Consigliato per risposte rapide: analizza subito, genera 3 domande cliccabili (✦) e suggerisce il miglior modello IA attivo per codice, grammatica, grafici o news.", pl: "Polecane do szybkiej pracy: analizuje od razu, generuje 3 klikalne pytania (✦) i podpowiada najlepszy aktywny model AI dla kodu, gramatyki, wykresów lub bieżących danych.", ja: "素早い確認に便利：撮影直後に要約と3つの追質問（✦）を自動生成し、コード・文法・図表・最新情報に応じて最適な有効モデルを提案します。", zh: "适合快速查看：截图后立即总结并生成 3 个可点击追问（✦），同时根据代码、语法、图表或实时信息推荐最合适的已启用模型。" },
     tipStealth:    { en: "Skip opening HUD completely — analyze silently and show result in a notification", no: "Åpner ikke HUD-en — analyserer stille i bakgrunnen og viser svaret i en varsling", sv: "Hoppar över HUD — analyserar tyst och visar svaret i en notis", da: "Springer HUD over — analyserer stille og viser svaret som notifikation", de: "Öffnet kein HUD — analysiert leise und zeigt das Ergebnis als Benachrichtigung", fr: "N'ouvre pas le HUD — analyse silencieuse avec notification", es: "No abre el HUD — analiza en silencio y muestra una notificación", pt: "Não abre o HUD — analisa em silêncio e exibe uma notificação", it: "Non apre il HUD — analizza in silenzio e mostra una notifica", pl: "Nie otwiera HUD — analizuje w tle i pokazuje wynik w powiadomieniu", ja: "HUDを開かずバックグラウンド解析し通知で結果を表示", zh: "不弹出窗口，后台静默分析并通过通知显示结果" },
@@ -247,7 +250,8 @@ BarWidget {
     { choiceIndex: 1, vendorKey: "gemini",    id: "gemini-4-argon-high",      label: "Argon",      vendor: "Gemini",    badge: "Deep Logic",      tipKey: "tipArgon",  custom: false },
     { choiceIndex: 2, vendorKey: "anthropic", id: "claude-sonnet-5-5-medium", label: "Sonnet 5.5", vendor: "Anthropic", badge: "Code & Text",     tipKey: "tipSonnet", custom: false },
     { choiceIndex: 3, vendorKey: "xai",       id: "grok-4.7",                 label: "Grok 4.7",   vendor: "xAI",       badge: "Realtime & Tech", tipKey: "tipGrok",   custom: false },
-    { choiceIndex: 4, vendorKey: "openai",    id: "gpt-4o",                   label: "GPT-4o",     vendor: "OpenAI",    badge: "UI & General",    tipKey: "tipOpenai", custom: false }
+    { choiceIndex: 4, vendorKey: "openai",    id: "gpt-4o",                   label: "GPT-4o",     vendor: "OpenAI",    badge: "UI & General",    tipKey: "tipOpenai", custom: false },
+    { choiceIndex: 5, vendorKey: "qwen",      id: "qwen-vl-max",              label: "Qwen VL Max", vendor: "Qwen",     badge: "Vision & OCR",    tipKey: "tipQwen",   custom: false }
   ]
 
   readonly property var modelChoices: {
@@ -287,35 +291,120 @@ BarWidget {
     return null
   }
 
+  function shortProviderLabel(st) {
+    var vk = String(st && st.vendor || "").toLowerCase()
+    if (vk === "gemini") return "Gemini"
+    if (vk === "anthropic") return "Anthropic"
+    if (vk === "xai") return "xAI"
+    if (vk === "openai") return "OpenAI"
+    if (vk === "qwen") return "Qwen"
+    if (vk === "local") return "Local"
+    if (vk === "opencode") return "OpenCode"
+    return String(st && st.label ? st.label : vk)
+  }
+
+  readonly property var providerTabs: {
+    if (providerStatuses && providerStatuses.length > 0) {
+      var out = []
+      for (var i = 0; i < providerStatuses.length; i++) {
+        var st = providerStatuses[i]
+        if (!st || !st.vendor) continue
+        out.push({ key: String(st.vendor), label: shortProviderLabel(st) })
+      }
+      if (out.length > 0) return out
+    }
+    return [
+      { key: "gemini",    label: "Gemini" },
+      { key: "anthropic", label: "Anthropic" },
+      { key: "xai",       label: "xAI" },
+      { key: "openai",    label: "OpenAI" },
+      { key: "qwen",      label: "Qwen" },
+      { key: "local",     label: "Local" }
+    ]
+  }
+
   function modelRequiresApiOnly(vendorKey, id) {
     var low = String(id || "").toLowerCase()
-    if (vendorKey === "openai" && low.indexOf("gpt-oss-") !== 0) return true
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk === "local") return false
+    if (vk === "openai" && low.indexOf("gpt-oss-") !== 0) {
+      var stOai = providerStatusFor("openai")
+      return !(stOai !== null && stOai.hasCli === true)
+    }
+    if (vk === "qwen") {
+      var stQwen = providerStatusFor("qwen")
+      return !(stQwen !== null && stQwen.hasCli === true)
+    }
     if (low.indexOf("grok-4.20-") === 0 || low.indexOf("grok-4-1-") === 0 || low.indexOf("grok-4.6") === 0 || low.indexOf("grok-4.5") === 0 || low.indexOf("grok-4.3") === 0) return true
     if (low.indexOf("gemini-2.5-") === 0) return true
     return false
   }
 
+  function hasCliForModel(vendorKey, id) {
+    var low = String(id || "").toLowerCase()
+    if (low.indexOf("gpt-oss-") === 0) {
+      var gem = providerStatusFor("gemini")
+      return gem !== null && gem.hasCli === true
+    }
+    var st = providerStatusFor(vendorKey)
+    return st !== null && st.hasCli === true
+  }
+
+  function isModelReady(m) {
+    if (!m) return false
+    var id = String(m.id || "").toLowerCase()
+    var vk = String(m.vendorKey || "").toLowerCase()
+    var st = providerStatusFor(vk)
+    if (id.indexOf("gpt-oss-") === 0) {
+      return hasCliForModel(vk, id) || (st !== null && st.hasApi === true)
+    }
+    if (!st) return false
+    if (modelRequiresApiOnly(vk, id)) return st.hasApi === true
+    return st.ready === true
+  }
+
   function canModelToggleAuth(vendorKey, id) {
+    if (String(vendorKey || "").toLowerCase() === "local") return false
     if (modelRequiresApiOnly(vendorKey, id)) return false
     var st = providerStatusFor(vendorKey)
-    return st !== null && st.hasCli === true && st.hasApi === true
+    var hasCli = hasCliForModel(vendorKey, id)
+    var hasApi = st !== null && st.hasApi === true
+    if (hasCli && hasApi) return true
+    // Allow recovery if a saved modelAuthMode points to an unavailable backend
+    if (modelAuthMode && modelAuthMode[id]) {
+      var saved = String(modelAuthMode[id])
+      if (saved === "api" && !hasApi && hasCli) return true
+      if (saved === "cli" && !hasCli && hasApi) return true
+    }
+    return false
   }
 
   function effectiveAuthForModel(vendorKey, id) {
-    if (modelRequiresApiOnly(vendorKey, id)) return "api"
-    var st = providerStatusFor(vendorKey)
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk === "local") return "local"
+    if (modelRequiresApiOnly(vk, id)) return "api"
+    var st = providerStatusFor(vk)
+    var hasCli = hasCliForModel(vk, id)
     if (modelAuthMode && modelAuthMode[id]) {
-      var m = String(modelAuthMode[id])
-      if (m === "api" && st && st.hasApi) return "api"
-      if (m === "cli" && st && st.hasCli) return "cli"
+      return String(modelAuthMode[id]) === "api" ? "api" : "cli"
+    }
+    if (String(id || "").toLowerCase().indexOf("gpt-oss-") === 0) {
+      return hasCli ? "cli" : "api"
     }
     if (st && st.authMode) return String(st.authMode)
-    return (vendorKey === "gemini" || vendorKey === "anthropic") ? "cli" : "api"
+    return hasCli ? "cli" : "api"
   }
 
   function isModelAdded(id) {
     for (var i = 0; i < modelChoices.length; i++) {
       if (modelChoices[i] && modelChoices[i].id === id) return true
+    }
+    return false
+  }
+
+  function isCustomModel(id) {
+    for (var i = 0; i < customModels.length; i++) {
+      if (customModels[i] && customModels[i].id === id) return true
     }
     return false
   }
@@ -333,7 +422,7 @@ BarWidget {
   readonly property var activeModels: {
     var list = []
     for (var i = 0; i < modelChoices.length; i++) {
-      if (isVendorReady(modelChoices[i].vendorKey)) list.push(modelChoices[i])
+      if (isModelReady(modelChoices[i])) list.push(modelChoices[i])
     }
     return list
   }
@@ -443,10 +532,11 @@ BarWidget {
     id: panelController
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? button.implicitHeight : root.barSize
 
-  // Top-bar Utvalg mark: solid sculptural eye inside four crisp screenshot corner brackets.
+  // Bar Utvalg mark: solid sculptural eye inside four crisp screenshot corner brackets.
+  // Adapts cleanly to horizontal (top/bottom) and vertical (left/right) bars.
   BarIconButton {
     id: button
     anchors.fill: parent
@@ -454,11 +544,15 @@ BarWidget {
     tooltipText: root.barTooltip
     active: root.isActive
     useActiveColor: false
+    slotSize: root.vertical ? Math.min(Style.bar.iconSlot, Math.max(Style.space(22), root.barSize)) : Style.bar.iconSlot
     iconComponent: Component {
       Item {
         id: iconRoot
-        width: Style.bar.iconSize
-        height: Style.bar.iconSize
+        readonly property real iconEdge: root.vertical
+          ? Math.min(Style.bar.iconSize, Math.max(Style.space(12), root.barSize - Style.space(8)))
+          : Style.bar.iconSize
+        width: iconEdge
+        height: iconEdge
 
         EyeMark {
           anchors.fill: parent
@@ -930,9 +1024,9 @@ BarWidget {
                 Column {
                   anchors.verticalCenter: parent.verticalCenter
                   anchors.left: parent.left
-                  anchors.right: parent.right
+                  anchors.right: modAuthBadge.left
                   anchors.leftMargin: Style.space(10)
-                  anchors.rightMargin: Style.space(34)
+                  anchors.rightMargin: Style.space(6)
                   spacing: 1
                   PlainText {
                     width: parent.width
@@ -967,6 +1061,7 @@ BarWidget {
 
                 // Per-model CLI vs API badge (clickable when both CLI and API key are available)
                 Rectangle {
+                  id: modAuthBadge
                   anchors.bottom: parent.bottom
                   anchors.right: parent.right
                   anchors.bottomMargin: Style.space(4)
@@ -1050,26 +1145,22 @@ BarWidget {
               anchors.margins: Style.space(8)
               spacing: Style.space(6)
 
-              Row {
+              Flow {
                 width: parent.width
                 spacing: Style.space(4)
                 Repeater {
-                  model: [
-                    { key: "gemini",    label: "Gemini" },
-                    { key: "anthropic", label: "Anthropic" },
-                    { key: "xai",       label: "xAI" },
-                    { key: "openai",    label: "OpenAI" }
-                  ]
+                  model: root.providerTabs
                   delegate: Rectangle {
                     required property var modelData
                     readonly property bool picked: root.newModelVendor === modelData.key
-                    width: (addModForm.width - Style.space(12)) / 4
+                    width: Math.max(Style.space(52), provTabLbl.implicitWidth + Style.space(14))
                     height: Style.space(24)
                     radius: Style.space(5)
                     color: picked ? Util.alpha(Commons.Color.accent, 0.22) : root.surface
                     border.width: 1
                     border.color: picked ? Commons.Color.accent : root.softLine
                     PlainText {
+                      id: provTabLbl
                       anchors.centerIn: parent
                       text: modelData.label
                       color: picked ? Commons.Color.accent : root.fg
@@ -1166,6 +1257,7 @@ BarWidget {
                       delegate: Rectangle {
                         required property var modelData
                         readonly property bool alreadyAdded: root.isModelAdded(modelData.id)
+                        readonly property bool canRemoveCustom: alreadyAdded && root.isCustomModel(modelData.id)
                         width: availModelsCol.width
                         height: Style.space(34)
                         radius: Style.space(6)
@@ -1209,10 +1301,14 @@ BarWidget {
                           anchors.right: parent.right
                           anchors.rightMargin: Style.space(7)
                           anchors.verticalCenter: parent.verticalCenter
-                          text: alreadyAdded ? ("✓ " + root.t("modelAdded")) : "+ Add"
-                          color: alreadyAdded
-                            ? root.colSuccess
-                            : (availRowMouse.containsMouse ? Commons.Color.accent : root.dim)
+                          text: canRemoveCustom && availRowMouse.containsMouse
+                            ? "× Remove"
+                            : (alreadyAdded ? ("✓ " + root.t("modelAdded")) : "+ Add")
+                          color: canRemoveCustom && availRowMouse.containsMouse
+                            ? Commons.Color.urgent
+                            : (alreadyAdded
+                              ? root.colSuccess
+                              : (availRowMouse.containsMouse ? Commons.Color.accent : root.dim))
                           font.family: root.face
                           font.pixelSize: Math.max(9, Style.font.caption - 1)
                           font.bold: alreadyAdded || availRowMouse.containsMouse
@@ -1225,9 +1321,9 @@ BarWidget {
                           cursorShape: Qt.PointingHandCursor
                           onContainsMouseChanged: root.setPopoutHover(containsMouse, modelData.details || (modelData.label + " · " + modelData.id))
                           onClicked: {
-                            if (root.svc) {
-                              root.svc.requestAddCustomModel(root.newModelVendor, modelData.id, modelData.shortLabel || modelData.label)
-                            }
+                            if (!root.svc) return
+                            if (canRemoveCustom) root.svc.requestRemoveCustomModel(modelData.id)
+                            else root.svc.requestAddCustomModel(root.newModelVendor, modelData.id, modelData.shortLabel || modelData.label)
                           }
                         }
                       }
@@ -1271,16 +1367,22 @@ BarWidget {
                     selectByMouse: true
                     onTextEdited: {
                       var low = text.trim().toLowerCase()
-                      if (low.indexOf("gemini") === 0) root.newModelVendor = "gemini"
-                      else if (low.indexOf("claude") === 0) root.newModelVendor = "anthropic"
+                      if (low.indexOf("/") > 0 && root.providerStatusFor("opencode") !== null) root.newModelVendor = "opencode"
+                      else if (low.indexOf("gemini") === 0) root.newModelVendor = "gemini"
+                      else if (low.indexOf("claude") === 0 || low.indexOf("sonnet") === 0 || low.indexOf("opus") === 0 || low.indexOf("haiku") === 0) root.newModelVendor = "anthropic"
                       else if (low.indexOf("grok") === 0) root.newModelVendor = "xai"
-                      else if (low.indexOf("gpt") === 0 || low.indexOf("o1") === 0 || low.indexOf("o3") === 0 || low.indexOf("o4") === 0) root.newModelVendor = "openai"
+                      else if (low.indexOf("gpt") === 0 || low.indexOf("o1") === 0 || low.indexOf("o3") === 0 || low.indexOf("o4") === 0 || low.indexOf("codex") === 0) root.newModelVendor = "openai"
+                      else if (low.indexOf("qwen") === 0 || low.indexOf("qwq") === 0) {
+                        if (root.newModelVendor !== "local") root.newModelVendor = "qwen"
+                      } else if (/^(llama|llava|mistral|pixtral|deepseek|gemma|minicpm|internvl|moondream|smolvlm|phi)/.test(low)) {
+                        root.newModelVendor = "local"
+                      }
                     }
                     PlainText {
                       anchors.fill: parent
                       verticalAlignment: Text.AlignVCenter
                       visible: newModIdInput.text === ""
-                      text: "Model ID (e.g. claude-opus-4-6, gpt-4.1…)"
+                      text: "Model ID (e.g. qwen3.6, claude-opus-4-6, gpt-4.1…)"
                       color: root.dim
                       font.family: root.face
                       font.pixelSize: Style.font.caption
@@ -2084,12 +2186,15 @@ BarWidget {
                   PlainText {
                     anchors.left: parent.left
                     anchors.leftMargin: Style.space(8)
+                    anchors.right: provRightRow.left
+                    anchors.rightMargin: Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.label
                     color: root.fg
                     font.family: root.face
                     font.pixelSize: Style.font.caption
                     font.bold: true
+                    elide: Text.ElideRight
                   }
 
                   MouseArea {
@@ -2100,8 +2205,9 @@ BarWidget {
                     anchors.right: provRightRow.left
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipProviderRow") + " (" + modelData.envName + ")")
+                    onContainsMouseChanged: root.setPopoutHover(containsMouse, modelData.envName ? (root.t("tipProviderRow") + " (" + modelData.envName + ")") : root.t("tipProviderRow"))
                     onClicked: {
+                      if (!modelData.envName) return
                       root.editingVendor = isEditing ? "" : modelData.vendor
                       if (root.editingVendor !== "") Qt.callLater(function() { keyField.forceActiveFocus() })
                     }
@@ -2114,9 +2220,9 @@ BarWidget {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Style.space(6)
 
-                    // 1-Click CLI vs API segmented switch when CLI is installed
+                    // 1-Click CLI vs API segmented switch when CLI is installed (or stale cli override needs switching to API)
                     Rectangle {
-                      visible: modelData.hasCli === true
+                      visible: modelData.vendor !== "local" && Boolean(modelData.envName) && (modelData.hasCli === true || modelData.authMode === "cli")
                       width: Style.space(70)
                       height: Style.space(22)
                       anchors.verticalCenter: parent.verticalCenter
@@ -2191,15 +2297,16 @@ BarWidget {
 
                     PlainText {
                       anchors.verticalCenter: parent.verticalCenter
-                      text: modelData.ready ? ("✓ " + modelData.detail) : ("⚠ " + root.t("setKey"))
+                      text: modelData.ready ? ("✓ " + modelData.detail) : ("⚠ " + (modelData.vendor === "local" ? root.t("setUrl") : root.t("setKey")))
                       color: modelData.ready ? root.colSuccess : Commons.Color.urgent
                       font.family: root.face
                       font.pixelSize: Style.font.caption
 
                       MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: modelData.envName ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: {
+                          if (!modelData.envName) return
                           root.editingVendor = isEditing ? "" : modelData.vendor
                           if (root.editingVendor !== "") Qt.callLater(function() { keyField.forceActiveFocus() })
                         }
@@ -2208,7 +2315,7 @@ BarWidget {
                   }
                 }
 
-                // Masked manual API key editor row
+                // Masked manual API key (or Local LLM endpoint URL) editor row
                 Row {
                   visible: isEditing
                   width: parent.width
@@ -2227,7 +2334,7 @@ BarWidget {
                       anchors.leftMargin: Style.space(8)
                       anchors.verticalCenter: parent.verticalCenter
                       visible: keyField.text.length === 0
-                      text: root.t("keyPlaceholder")
+                      text: modelData.vendor === "local" ? root.t("localKeyPlaceholder") : root.t("keyPlaceholder")
                       color: root.dim
                       font.family: root.face
                       font.pixelSize: Style.font.caption
@@ -2239,7 +2346,7 @@ BarWidget {
                       anchors.leftMargin: Style.space(8)
                       anchors.rightMargin: Style.space(8)
                       verticalAlignment: TextInput.AlignVCenter
-                      echoMode: TextInput.Password
+                      echoMode: modelData.vendor === "local" ? TextInput.Normal : TextInput.Password
                       color: root.fg
                       font.family: root.face
                       font.pixelSize: Style.font.caption

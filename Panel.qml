@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 
 Item {
   id: root
@@ -34,6 +35,27 @@ Item {
   property real imageZoom: 1.0
   property real customPreviewHeight: -1
   property bool modelPickerOpen: false
+  property int imageVersion: 0
+  property int editGen: 0
+  property bool editChanged: false
+  property string editUpdatedPath: ""
+  property string lastEditedWatchPath: ""
+  property double lastEditedWatchMs: 0
+  property bool pendingEditedShot: false
+  property string modelPickerVendorFilter: "all"
+  property bool modelPickerAddOpen: false
+  property string modelPickerNewId: ""
+  property string modelPickerNewVendor: "gemini"
+  readonly property bool isQuotaError: {
+    if (!errorText) return false
+    var low = errorText.toLowerCase()
+    return low.indexOf("credit") !== -1 ||
+           low.indexOf("quota") !== -1 ||
+           low.indexOf("balance") !== -1 ||
+           low.indexOf("rate limit") !== -1 ||
+           low.indexOf("token") !== -1 ||
+           low.indexOf("insufficient") !== -1
+  }
   property bool remapping: false
   property bool focusPrimed: false
   property bool dragging: false
@@ -95,7 +117,9 @@ Item {
   property int copiedTurnIdx: -1
   property bool copiedChatFeedback: false
   property bool pendingSendAfterCrop: false
+  property bool pendingAutoReadAfterCrop: false
   property bool cropSucceeded: false
+  property bool cropCancelled: false
   property string lastSaveDir: "~/Documents"
   property bool saveDrawerOpen: false
   property string savePathText: ""
@@ -163,24 +187,24 @@ Item {
   property string themeYellowHex: ""
   property string themeGreenHex: ""
 
-  readonly property color fg: Color.popups.text
-  readonly property color bg: Color.popups.background
-  readonly property color line: Color.popups.border
+  readonly property color fg: Commons.Color.popups.text
+  readonly property color bg: Commons.Color.popups.background
+  readonly property color line: Commons.Color.popups.border
   readonly property bool isDarkBg: (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5
   // High-contrast bold/heading & inline code colors so they stay crisp and never blend into theme colors
   readonly property color strongText: isDarkBg ? "#ffffff" : "#0b0f14"
   readonly property color bodyText: mixOn(bg, fg, 0.88)
   readonly property color codeInlineText: isDarkBg ? "#f5d782" : "#9a5b00"
-  // Opaque secondary text. Color.muted is a surface on several themes
+  // Opaque secondary text. Commons.Color.muted is a surface on several themes
   // (Matte Black: #333333 on #121212) and cannot be read.
   readonly property color dim: mixOn(bg, fg, 0.78)
   readonly property color surface: Util.alpha(fg, 0.045)
   readonly property color surfaceHover: Util.alpha(fg, 0.09)
-  readonly property color surfaceActive: Util.alpha(Color.accent, 0.18)
+  readonly property color surfaceActive: Util.alpha(Commons.Color.accent, 0.18)
 
-  readonly property color colAnalysing: themeYellowHex !== "" ? themeYellowHex : Color.accent
-  readonly property color colSuccess: themeGreenHex !== "" ? themeGreenHex : Color.accent
-  readonly property color colReady: Color.accent
+  readonly property color colAnalysing: themeYellowHex !== "" ? themeYellowHex : Commons.Color.accent
+  readonly property color colSuccess: themeGreenHex !== "" ? themeGreenHex : Commons.Color.accent
+  readonly property color colReady: Commons.Color.accent
 
   readonly property int pad: Style.space(16)
   readonly property int radius: Style.cornerRadius > 0 ? Style.cornerRadius : Style.space(12)
@@ -298,6 +322,7 @@ Item {
     tipModelSonnet:    { en: "Claude Sonnet 5.5 — strong for code, logs & stacktraces", no: "Claude Sonnet 5.5 — sterk på kode, logger og feilmeldinger", sv: "Claude Sonnet 5.5 — stark på kod, loggar och fel", da: "Claude Sonnet 5.5 — stærk til kode, logs og fejl", de: "Claude Sonnet 5.5 — stark bei Code, Logs & Stacktraces", fr: "Claude Sonnet 5.5 — idéal pour code et erreurs", es: "Claude Sonnet 5.5 — ideal para código y errores", pt: "Claude Sonnet 5.5 — ótimo para código e logs", it: "Claude Sonnet 5.5 — ottimo per codice ed errori", pl: "Claude Sonnet 5.5 — świetny do kodu i logów", ja: "Claude Sonnet 5.5 — コード・ログ・エラー解析に強い", zh: "Claude Sonnet 5.5 — 擅长代码、日志和报错分析" },
     tipModelGrok:      { en: "Grok 4.7 — direct xAI vision model", no: "Grok 4.7 — direkte xAI-visjonsmodell", sv: "Grok 4.7 — direkt xAI-modell", da: "Grok 4.7 — direkte xAI-model", de: "Grok 4.7 — direktes xAI-Modell", fr: "Grok 4.7 — modèle vision direct de xAI", es: "Grok 4.7 — modelo directo de xAI", pt: "Grok 4.7 — modelo direto da xAI", it: "Grok 4.7 — modello diretto xAI", pl: "Grok 4.7 — bezpośredni model xAI", ja: "Grok 4.7 — xAIのダイレクトモデル", zh: "Grok 4.7 — xAI 直连视觉模型" },
     tipModelOpenai:    { en: "GPT-4o — OpenAI multimodal vision model", no: "GPT-4o — OpenAIs multimodale visjonsmodell", sv: "GPT-4o — OpenAIs multimodala modell", da: "GPT-4o — OpenAIs multimodale model", de: "GPT-4o — multimodales OpenAI-Modell", fr: "GPT-4o — modèle vision d'OpenAI", es: "GPT-4o — modelo visual de OpenAI", pt: "GPT-4o — modelo visual da OpenAI", it: "GPT-4o — modello visivo di OpenAI", pl: "GPT-4o — multimodalny model OpenAI", ja: "GPT-4o — OpenAIのマルチモーダルモデル", zh: "GPT-4o — OpenAI 多模态视觉模型" },
+    tipModelQwen:      { en: "Qwen VL Max — Alibaba's vision model, strong OCR & UI understanding", no: "Qwen VL Max — Alibabas visjonsmodell, sterk OCR og UI-forståelse", sv: "Qwen VL Max — Alibabas visuella modell, stark OCR & UI-förståelse", da: "Qwen VL Max — Alibabas visuelle model, stærk OCR & UI-forståelse", de: "Qwen VL Max — Alibabas Visionsmodell, starke OCR & UI-Verständnis", fr: "Qwen VL Max — modèle vision d'Alibaba, fort OCR & compréhension UI", es: "Qwen VL Max — modelo visual de Alibaba, fuerte OCR y comprensión UI", pt: "Qwen VL Max — modelo visual da Alibaba, forte OCR e compreensão UI", it: "Qwen VL Max — modello visivo di Alibaba, forte OCR e comprensione UI", pl: "Qwen VL Max — model wizyjny Alibaba, mocny OCR i rozumienie UI", ja: "Qwen VL Max — Alibabaの視覚モデル、強力なOCR＆UI理解", zh: "Qwen VL Max — 阿里巴巴视觉模型，强大的OCR和UI理解能力" },
     tipMinimize:       { en: "Minimize to top bar — keep running in background and notify when ready", no: "Minimer til toppbaren — la analysen kjøre i bakgrunnen og få varsel når klar", sv: "Minimera till toppanelen — fortsätt i bakgrunden och avisera när klart", da: "Minimer til topbaren — fortsæt i baggrunden og giv besked når klar", de: "In die Top-Bar minimieren — läuft im Hintergrund weiter", fr: "Réduire dans la barre — continue en arrière-plan et notifie", es: "Minimizar a la barra — sigue en segundo plano y avisa al terminar", pt: "Minimizar para a barra — continua em segundo plano e notifica", it: "Riduci nella barra — continua in background e notifica", pl: "Minimalizuj do paska — działa w tle i powiadamia po zakończeniu", ja: "バーに最小化（バックグラウンド実行し完了時に通知）", zh: "最小化到顶栏（后台继续运行并在完成后通知）" },
     notifReadyTitle:   { en: "Answer ready", no: "Svar klart", sv: "Svar klart", da: "Svar klar", de: "Antwort bereit", fr: "Réponse prête", es: "Respuesta lista", pt: "Resposta pronta", it: "Risposta pronta", pl: "Odpowiedź gotowa", ja: "回答完了", zh: "回答就绪" },
     notifReadyBody:    { en: "Click to open Aeye and read the answer.", no: "Klikk for å åpne Aeye og lese svaret.", sv: "Klicka för att öppna Aeye och läsa svaret.", da: "Klik for at åbne Aeye og læse svaret.", de: "Klicken, um Aeye zu öffnen und die Antwort zu lesen.", fr: "Cliquez pour ouvrir Aeye et lire la réponse.", es: "Haz clic para abrir Aeye y leer la respuesta.", pt: "Clique para abrir o Aeye e ler a resposta.", it: "Clicca per aprire Aeye e leggere la risposta.", pl: "Kliknij, aby otworzyć Aeye i przeczytać odpowiedź.", ja: "クリックして Aeye を開き回答を表示します。", zh: "点击打开 Aeye 查看回答。" },
@@ -333,6 +358,8 @@ Item {
     newShotAttached:   { en: "New screenshot attached", no: "Nytt skjermbilde lagt til", sv: "Ny skärmbild bifogad", da: "Nyt skærmbillede vedhæftet", de: "Neuer Screenshot angehängt", fr: "Nouvelle capture jointe", es: "Nueva captura adjunta", pt: "Nova captura anexada", it: "Nuova cattura allegata", pl: "Dołączono nowy zrzut", ja: "新しいスクリーンショットを追加", zh: "已附加新截图" },
     tipCaptureInChat:  { en: "Take a new screenshot and add it to this conversation", no: "Ta et nytt skjermbilde og legg det til i denne samtalen", sv: "Ta en ny skärmbild och lägg till i detta samtal", da: "Tag et nyt skærmbillede og føj det til samtalen", de: "Neuen Screenshot aufnehmen und diesem Gespräch hinzufügen", fr: "Prendre une nouvelle capture et l'ajouter à cette conversation", es: "Tomar una nueva captura y añadirla a esta conversación", pt: "Tirar uma nova captura e adicioná-la a esta conversa", it: "Acquisisci una nuova cattura e aggiungila alla conversazione", pl: "Zrób nowy zrzut ekranu i dodaj do tej rozmowy", ja: "新しいスクリーンショットを撮ってこの会話に追加", zh: "截取新截图并添加到当前对话" },
     newShotPrompt:     { en: "Analyze this new screenshot in the context of our conversation.", no: "Se på dette nye skjermbildet i sammenheng med samtalen vår.", sv: "Analysera denna nya skärmbild i kontexten av vårt samtal.", da: "Analyser dette nye skærmbillede i sammenhæng med vores samtale.", de: "Analysiere diesen neuen Screenshot im Kontext unseres Gesprächs.", fr: "Analysez cette nouvelle capture dans le contexte de notre conversation.", es: "Analiza esta nueva captura en el contexto de nuestra conversación.", pt: "Analise esta nova captura no contexto da nossa conversa.", it: "Analizza questa nuova cattura nel contesto della nostra conversazione.", pl: "Przeanalizuj ten nowy zrzut ekranu w kontekście naszej rozmowy.", ja: "これまでの会話を踏まえてこの新しいスクリーンショットを分析してください。", zh: "结合我们的对话上下文分析这张新截图。" },
+    editedShotAttached:{ en: "Edited screenshot", no: "Redigert skjermbilde", sv: "Redigerad skärmbild", da: "Redigeret skærmbillede", de: "Bearbeiteter Screenshot", fr: "Capture modifiée", es: "Captura editada", pt: "Captura editada", it: "Screenshot modificato", pl: "Edytowany zrzut", ja: "編集済みスクリーンショット", zh: "已编辑的截图" },
+    editedShotPrompt:  { en: "Examine this edited screenshot and update your answer based on our conversation.", no: "Se på dette redigerte skjermbildet og oppdater svaret ditt basert på samtalen vår.", sv: "Granska denna redigerade skärmbild och uppdatera ditt svar utifrån vårt samtal.", da: "Gennemgå dette redigerede skærmbillede og opdater dit svar ud fra vores samtale.", de: "Prüfe diesen bearbeiteten Screenshot und aktualisiere deine Antwort im Kontext unseres Gesprächs.", fr: "Examinez cette capture modifiée et mettez à jour votre réponse selon notre conversation.", es: "Examina esta captura editada y actualiza tu respuesta según nuestra conversación.", pt: "Examine esta captura editada e atualize sua resposta com base na nossa conversa.", it: "Esamina questo screenshot modificato e aggiorna la risposta in base alla nostra conversazione.", pl: "Przeanalizuj ten edytowany zrzut ekranu i zaktualizuj odpowiedź na podstawie naszej rozmowy.", ja: "この編集済みスクリーンショットを確認し、会話の文脈に沿って回答を更新してください。", zh: "查看这张编辑后的截图，并结合我们的对话更新你的回答。" },
     copyChat:          { en: "Copy Chat", no: "Kopier alt", sv: "Kopiera allt", da: "Kopiér alt", de: "Chat kopieren", fr: "Tout copier", es: "Copiar todo", pt: "Copiar tudo", it: "Copia chat", pl: "Kopiuj czat", ja: "会話をコピー", zh: "复制对话" },
     copySelected:      { en: "Copy Selected", no: "Kopier valgte", sv: "Kopiera valda", da: "Kopiér valgte", de: "Auswahl kopieren", fr: "Copier la sélection", es: "Copiar selección", pt: "Copiar seleção", it: "Copia selezionati", pl: "Kopiuj wybrane", ja: "選択をコピー", zh: "复制所选" },
     selectTurn:        { en: "Select", no: "Velg", sv: "Välj", da: "Vælg", de: "Wählen", fr: "Sélect.", es: "Selec.", pt: "Selec.", it: "Selez.", pl: "Wybierz", ja: "選択", zh: "选择" },
@@ -356,7 +383,8 @@ Item {
     { provider: "agy", vendorKey: "gemini", id: "gemini-4-argon-high", label: "Argon", vendor: "Gemini", badge: "Deep", tipKey: "tipModelArgon", custom: false, reasoning: true },
     { provider: "agy", vendorKey: "anthropic", id: "claude-sonnet-5-5-medium", label: "Sonnet 5.5", vendor: "Anthropic", badge: "Code", tipKey: "tipModelSonnet", custom: false, reasoning: true },
     { provider: "grok", vendorKey: "xai", id: "grok-4.7", label: "Grok 4.7", vendor: "xAI", badge: "Direct", tipKey: "tipModelGrok", custom: false, reasoning: true },
-    { provider: "openai", vendorKey: "openai", id: "gpt-4o", label: "GPT-4o", vendor: "OpenAI", badge: "Vision", tipKey: "tipModelOpenai", custom: false, reasoning: true }
+    { provider: "openai", vendorKey: "openai", id: "gpt-4o", label: "GPT-4o", vendor: "OpenAI", badge: "Vision", tipKey: "tipModelOpenai", custom: false, reasoning: true },
+    { provider: "qwen", vendorKey: "qwen", id: "qwen-vl-max", label: "Qwen VL Max", vendor: "Qwen", badge: "Vision", tipKey: "tipModelQwen", custom: false, reasoning: false }
   ]
 
   property string preSysDebugModelId: ""
@@ -369,6 +397,7 @@ Item {
         return modelChoices[i].reasoning === true
     }
     var low = id.toLowerCase()
+    if (/^o[134](-|$)/.test(low)) return true
     if (low.indexOf("non-reasoning") >= 0 || low.indexOf("lite") >= 0 || low.indexOf("mini") >= 0 || low.indexOf("fast") >= 0 || low.indexOf("flash") >= 0)
       return false
     return true
@@ -378,12 +407,12 @@ Item {
     var preferred = ["claude-sonnet-5-5-medium", "gemini-4-argon-high", "grok-4.7", "gpt-4o"]
     for (var p = 0; p < preferred.length; p++) {
       for (var i = 0; i < modelChoices.length; i++) {
-        if (modelChoices[i].id === preferred[p] && isVendorReady(modelChoices[i].vendorKey))
+        if (modelChoices[i].id === preferred[p] && isModelReady(modelChoices[i]))
           return modelChoices[i]
       }
     }
     for (var j = 0; j < modelChoices.length; j++) {
-      if (isVendorReady(modelChoices[j].vendorKey) && isModelReasoning(modelChoices[j].id))
+      if (isModelReady(modelChoices[j]) && isModelReasoning(modelChoices[j].id))
         return modelChoices[j]
     }
     return null
@@ -399,26 +428,72 @@ Item {
     return out
   }
 
+  function inferVendorForModel(modelId, fallbackVendor) {
+    var id = String(modelId || "").replace(/^\s+|\s+$/g, "").toLowerCase()
+    var fb = String(fallbackVendor || "").replace(/^\s+|\s+$/g, "").toLowerCase()
+    if (fb === "local" || fb === "ollama") return "local"
+    if (fb === "opencode") return "opencode"
+    if (id.indexOf("/") > 0) {
+      if (providerStatusFor("opencode") !== null) return "opencode"
+      return fb !== "" && fb !== "agy" ? fb : "local"
+    }
+    if (id.indexOf("qwen") === 0 || id.indexOf("qwq") === 0) return "qwen"
+    if (id.indexOf("claude") === 0 || id.indexOf("sonnet") >= 0 || id.indexOf("opus") >= 0 || id.indexOf("haiku") >= 0) return "anthropic"
+    if (id.indexOf("grok") === 0) return "xai"
+    if (id.indexOf("gpt") === 0 || /^o[134](-|$)/.test(id) || id.indexOf("codex") === 0) return "openai"
+    if (id.indexOf("gemini") === 0) return "gemini"
+    if (/^(llama|llava|mistral|pixtral|deepseek|gemma|minicpm|internvl|moondream|smolvlm|phi)/.test(id)) return "local"
+    if (fb !== "" && fb !== "agy") return fb
+    return "gemini"
+  }
+
   function vendorMeta(vendorKey) {
     var vk = String(vendorKey || "gemini").toLowerCase()
-    if (vk === "anthropic") return { provider: "agy", vendorKey: "anthropic", vendor: "Anthropic" }
+    if (vk === "anthropic" || vk === "claude") return { provider: "agy", vendorKey: "anthropic", vendor: "Anthropic" }
     if (vk === "xai" || vk === "grok") return { provider: "grok", vendorKey: "xai", vendor: "xAI" }
-    if (vk === "openai") return { provider: "openai", vendorKey: "openai", vendor: "OpenAI" }
-    return { provider: "agy", vendorKey: "gemini", vendor: "Gemini" }
+    if (vk === "openai" || vk === "codex") return { provider: "openai", vendorKey: "openai", vendor: "OpenAI" }
+    if (vk === "qwen") return { provider: "qwen", vendorKey: "qwen", vendor: "Qwen" }
+    if (vk === "local" || vk === "ollama") return { provider: "local", vendorKey: "local", vendor: "Local LLM" }
+    if (vk === "opencode") return { provider: "opencode", vendorKey: "opencode", vendor: "OpenCode" }
+    if (vk === "gemini" || vk === "agy") return { provider: "agy", vendorKey: "gemini", vendor: "Gemini" }
+    var st = providerStatusFor(vk)
+    return { provider: vk, vendorKey: vk, vendor: st && st.label ? String(st.label) : vk }
   }
 
   function addCustomModel(vendorKey, rawId, rawLabel) {
     var id = String(rawId || "").replace(/^\s+|\s+$/g, "")
     if (id.length === 0) return
+    var resolvedVk = inferVendorForModel(id, vendorKey)
+    var meta = vendorMeta(resolvedVk)
+    var lbl = String(rawLabel || "").replace(/^\s+|\s+$/g, "")
+    if (lbl.length === 0) lbl = id
     for (var i = 0; i < modelChoices.length; i++) {
       if (modelChoices[i].id === id) {
+        if (modelChoices[i].custom === true && modelChoices[i].vendorKey !== meta.vendorKey) {
+          var repaired = []
+          for (var k = 0; k < customModels.length; k++) {
+            if (customModels[k] && customModels[k].id === id) {
+              repaired.push({
+                provider: meta.provider,
+                vendorKey: meta.vendorKey,
+                id: id,
+                label: lbl,
+                vendor: meta.vendor,
+                badge: customModels[k].badge || "Custom",
+                tipKey: "tipModelPill",
+                custom: true
+              })
+            } else if (customModels[k]) {
+              repaired.push(customModels[k])
+            }
+          }
+          customModels = repaired
+          saveConfig("customModels", JSON.stringify(repaired), "json")
+        }
         pickModelAt(i)
         return
       }
     }
-    var meta = vendorMeta(vendorKey)
-    var lbl = String(rawLabel || "").replace(/^\s+|\s+$/g, "")
-    if (lbl.length === 0) lbl = id
     var entry = {
       provider: meta.provider,
       vendorKey: meta.vendorKey,
@@ -450,18 +525,53 @@ Item {
     }
   }
 
-  function isVendorReady(vendorKey) {
+  function providerStatusFor(vendorKey) {
     for (var i = 0; i < providerStatuses.length; i++) {
       if (providerStatuses[i] && providerStatuses[i].vendor === vendorKey)
-        return providerStatuses[i].ready === true
+        return providerStatuses[i]
+    }
+    return null
+  }
+
+  function isModelApiOnly(modelId, vendorKey) {
+    var id = String(modelId || "").toLowerCase()
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk === "local") return false
+    if (/^(grok-4\.20-|grok-4-1-|grok-4\.6|grok-4\.5|grok-4\.3|gemini-2\.5-)/.test(id)) return true
+    if (vk === "openai" && id.indexOf("gpt-oss-") !== 0) {
+      var stOai = providerStatusFor("openai")
+      return !(stOai !== null && stOai.hasCli === true)
+    }
+    if (vk === "qwen") {
+      var stQwen = providerStatusFor("qwen")
+      return !(stQwen !== null && stQwen.hasCli === true)
     }
     return false
+  }
+
+  function isModelReady(m) {
+    if (!m) return false
+    var id = String(m.id || "").toLowerCase()
+    var vk = String(m.vendorKey || "").toLowerCase()
+    var st = providerStatusFor(vk)
+    if (id.indexOf("gpt-oss-") === 0) {
+      var gem = providerStatusFor("gemini")
+      return (gem !== null && gem.hasCli === true) || (st !== null && st.hasApi === true)
+    }
+    if (!st) return false
+    if (isModelApiOnly(id, vk)) return st.hasApi === true
+    return st.ready === true
+  }
+
+  function isVendorReady(vendorKey) {
+    var st = providerStatusFor(vendorKey)
+    return st !== null && st.ready === true
   }
 
   function activeModelIndices() {
     var out = []
     for (var i = 0; i < modelChoices.length; i++) {
-      if (isVendorReady(modelChoices[i].vendorKey)) out.push(i)
+      if (isModelReady(modelChoices[i])) out.push(i)
     }
     return out
   }
@@ -547,17 +657,28 @@ Item {
   }
 
   readonly property string producerKind: {
-    if (provider === "openai" || model.indexOf("gpt") >= 0) return "openai"
-    if (provider === "grok") return "xai"
-    if (model.indexOf("claude") >= 0) return "anthropic"
+    var p = String(provider || "").toLowerCase()
+    var m = String(model || "").toLowerCase()
+    if (p === "local" || p === "ollama") return "local"
+    if (p === "opencode") return "opencode"
+    if (p === "qwen" || m.indexOf("qwen") === 0 || m.indexOf("qwq") === 0) return "qwen"
+    if (p === "openai" || p === "codex" || m.indexOf("gpt") === 0 || /^o[134](-|$)/.test(m)) return "openai"
+    if (p === "grok" || p === "xai" || m.indexOf("grok") === 0) return "xai"
+    if (p === "anthropic" || p === "claude" || m.indexOf("claude") >= 0) return "anthropic"
+    if (p !== "" && p !== "agy" && p !== "gemini") return p
     return "gemini"
   }
 
   readonly property string producerName: {
+    if (producerKind === "local") return "Local"
+    if (producerKind === "opencode") return "OpenCode"
     if (producerKind === "openai") return "OpenAI"
     if (producerKind === "xai") return "xAI"
     if (producerKind === "anthropic") return "Anthropic"
-    return "Gemini"
+    if (producerKind === "qwen") return "Qwen"
+    if (producerKind === "gemini") return "Gemini"
+    var st = providerStatusFor(producerKind)
+    return st && st.label ? String(st.label) : producerKind
   }
 
   function applyThemeColors(raw) {
@@ -607,7 +728,7 @@ Item {
       if (Array.isArray(arr)) {
         providerStatuses = arr
         var cur = modelChoices[modelIndex()]
-        if (cur && !isVendorReady(cur.vendorKey)) {
+        if (cur && !isModelReady(cur)) {
           var active = activeModelIndices()
           if (active.length > 0) {
             var fallback = modelChoices[active[0]]
@@ -635,9 +756,11 @@ Item {
     return pluginDir() + "/bin/aeye"
   }
 
-  function fileUrl(path) {
+  function fileUrl(path, version) {
     if (!path) return ""
-    return "file://" + encodeURI(path)
+    var base = "file://" + encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F")
+    var ver = version !== undefined ? version : imageVersion
+    return ver > 0 ? (base + "?v=" + ver) : base
   }
 
   function applyConfig(raw) {
@@ -645,8 +768,16 @@ Item {
     try { obj = JSON.parse(String(raw || "{}")) } catch (e) { return }
     if (obj.visionOverride === true && obj.provider && obj.model) {
       userPickedModel = true
-      provider = String(obj.provider)
-      model = String(obj.model)
+      var savedProv = String(obj.provider)
+      var savedMod = String(obj.model)
+      if (savedProv === "agy") {
+        var infVk = inferVendorForModel(savedMod, "gemini")
+        if (infVk !== "gemini" && infVk !== "anthropic") {
+          savedProv = vendorMeta(infVk).provider
+        }
+      }
+      provider = savedProv
+      model = savedMod
     }
     if (obj.autosend !== undefined && obj.autosend !== null) {
       autosend = obj.autosend === true
@@ -686,7 +817,8 @@ Item {
       for (var m = 0; m < obj.customModels.length; m++) {
         var cm = obj.customModels[m]
         if (cm && cm.id && String(cm.id).length > 0) {
-          var meta = vendorMeta(cm.vendorKey || cm.provider)
+          var resolvedVk = inferVendorForModel(cm.id, cm.vendorKey || cm.provider)
+          var meta = vendorMeta(resolvedVk)
           cleanMods.push({
             provider: meta.provider,
             vendorKey: meta.vendorKey,
@@ -745,8 +877,8 @@ Item {
     for (var i = 0; i < keys.length; i++) next[keys[i]] = providerAuthMode[keys[i]]
     next[v] = m
     providerAuthMode = next
+    configProc.reloadProvidersAfter = true
     saveConfig("providerAuthMode", JSON.stringify(next), "json")
-    Qt.callLater(root.loadProviders)
   }
 
   function setModelAuthMode(modelId, mode) {
@@ -758,6 +890,7 @@ Item {
     for (var i = 0; i < keys.length; i++) next[keys[i]] = modelAuthMode[keys[i]]
     next[id] = m
     modelAuthMode = next
+    configProc.reloadProvidersAfter = true
     saveConfig("modelAuthMode", JSON.stringify(next), "json")
   }
 
@@ -837,7 +970,7 @@ Item {
     }
     for (var p = 0; p < prefs.length; p++) {
       for (var i = 0; i < modelChoices.length; i++) {
-        if (modelChoices[i].id === prefs[p] && isVendorReady(modelChoices[i].vendorKey))
+        if (modelChoices[i].id === prefs[p] && isModelReady(modelChoices[i]))
           return modelChoices[i]
       }
     }
@@ -873,7 +1006,11 @@ Item {
         shotNum += 1
         var p = String(m.imagePath || "")
         var fname = p.lastIndexOf("/") >= 0 ? p.substring(p.lastIndexOf("/") + 1) : p
-        lines.push("[System: The user captured and attached NEW screenshot #" + shotNum + " (" + fname + "). From this point onward, shot.png shows this new screenshot, while earlier turns above discussed the previous screenshot(s).]")
+        if (m.edited === true) {
+          lines.push("[System: The user edited and saved shot.png (" + fname + "). From this point onward, shot.png shows this updated edited image, while earlier turns above discussed the previous version.]")
+        } else {
+          lines.push("[System: The user captured and attached NEW screenshot #" + shotNum + " (" + fname + "). From this point onward, shot.png shows this new screenshot, while earlier turns above discussed the previous screenshot(s).]")
+        }
         continue
       }
       if (!m.text) continue
@@ -904,6 +1041,7 @@ Item {
           role: c.role,
           text: String(c.text || "").substring(0, 2000),
           imagePath: c.imagePath || "",
+          edited: c.edited === true,
           model: c.model || "",
           handoffFrom: c.handoffFrom || ""
         })
@@ -937,6 +1075,10 @@ Item {
 
   function restoreSession(sess) {
     if (!sess) return
+    generation += 1
+    cancelInflightAsk()
+    cancelInflightCrop()
+    cancelInflightEdit()
     historyDrawerOpen = false
     currentSessionId = String(sess.id || "")
     imagePath = String(sess.imagePath || "")
@@ -955,6 +1097,7 @@ Item {
             role: t.role,
             text: t.text || "",
             imagePath: t.imagePath || "",
+            edited: t.edited === true,
             model: t.model || "",
             handoffFrom: t.handoffFrom || "",
             blocks: t.role === "assistant" ? parseMarkdownBlocks(t.text) : []
@@ -965,9 +1108,29 @@ Item {
     chatHistory = turns
     answer = String(sess.answer || "")
     note = answer
+    reasoning = ""
+    liveThink = ""
+    streamRaw = ""
+    marks = []
+    cropNorm = null
+    imageZoom = 1.0
+    selectedTurns = []
+    copiedTurnIdx = -1
+    copiedChatFeedback = false
+    recommendedModelIdx = -1
+    recommendedCategory = ""
+    saveDrawerOpen = false
+    saveStatus = ""
+    saveStatusMsg = ""
+    savePathText = ""
     errorText = ""
+    lastPromptSent = ""
+    editChanged = false
+    editUpdatedPath = ""
+    pendingEditedShot = false
     pendingNewShot = false
     compactChatMode = false
+    if (typeof markCanvas !== "undefined" && markCanvas) markCanvas.requestPaint()
   }
 
   function clearSessionHistory() {
@@ -1092,6 +1255,7 @@ Item {
     var choice = modelChoices[(index + modelChoices.length) % modelChoices.length]
     provider = choice.provider
     model = choice.id
+    handoffFromLabel = ""
     recommendedModelIdx = -1
     recommendedCategory = ""
     // Single atomic write prevents FileView from reloading half-updated provider/model pairs
@@ -1253,7 +1417,7 @@ Item {
       }
     }
     var payload = JSON.stringify({
-      model: producerName + " " + modelLabel,
+      model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
       prompt: lastPromptSent || "",
       reasoning: showReason ? (reasoning || "") : "",
       answer: answer,
@@ -1268,14 +1432,23 @@ Item {
 
   function onExportLine(line) {
     var s = String(line || "").replace(/\r?\n$/, "")
+    var home = String(Quickshell.env("HOME") || "").replace(/\/+$/, "")
     if (s.indexOf("OK\t") === 0) {
       var savedTo = s.substring(3)
-      var home = String(Quickshell.env("HOME") || "")
-      if (home !== "" && savedTo.indexOf(home) === 0) savedTo = "~" + savedTo.substring(home.length)
-      saveStatus = "ok"
-      saveStatusMsg = t("saved") + ": " + savedTo
-      saveResetTimer.restart()
+      if (home !== "" && (savedTo === home || savedTo.indexOf(home + "/") === 0)) savedTo = "~" + savedTo.substring(home.length)
+      if (saveStatus !== "warn") {
+        saveStatus = "ok"
+        saveStatusMsg = t("saved") + ": " + savedTo
+        saveResetTimer.restart()
+      }
+    } else if (s.indexOf("WARN\t") === 0) {
+      var warnTxt = s.substring(5)
+      if (home !== "") warnTxt = warnTxt.split(home + "/").join("~/")
+      saveResetTimer.stop()
+      saveStatus = "warn"
+      saveStatusMsg = warnTxt
     } else if (s.indexOf("ERR\t") === 0) {
+      saveResetTimer.stop()
       saveStatus = "err"
       saveStatusMsg = s.substring(4)
     }
@@ -1306,7 +1479,7 @@ Item {
     var out = escapeHtml(src)
     // Links [text](url) -> clean underlined accent label
     out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function(_, label) {
-      return "<span style=\"color:" + colorCss(Color.accent) + "\"><u>" + label + "</u></span>"
+      return "<span style=\"color:" + colorCss(Commons.Color.accent) + "\"><u>" + label + "</u></span>"
     })
     // Bold **text** — high-contrast bright white/black so it pops cleanly on every theme
     out = out.replace(/\*\*([^*]+)\*\*/g, "<b style=\"color:" + colorCss(root.strongText) + "\">$1</b>")
@@ -1322,7 +1495,7 @@ Item {
 
   // Lightweight, 100% HTML-escaped theme-native syntax highlighter for fenced code blocks
   function highlightCodeHtml(rawCode, lang) {
-    var colKw = colorCss(Color.accent)
+    var colKw = colorCss(Commons.Color.accent)
     var colStr = colorCss(root.colSuccess)
     var colNum = colorCss(root.colAnalysing)
     var colCom = colorCss(root.dim)
@@ -1448,7 +1621,7 @@ Item {
       if (bm) {
         flushPara()
         var mk = (bm[1] === "-" || bm[1] === "*") ? "•" : bm[1]
-        richParts.push("<p style=\"margin:0 0 5px 10px;\"><span style=\"color:" + colorCss(Color.accent) + ";font-weight:700;\">" + escapeHtml(mk) + "&nbsp;&nbsp;</span>" + formatInlineHtml(bm[2]) + "</p>")
+        richParts.push("<p style=\"margin:0 0 5px 10px;\"><span style=\"color:" + colorCss(Commons.Color.accent) + ";font-weight:700;\">" + escapeHtml(mk) + "&nbsp;&nbsp;</span>" + formatInlineHtml(bm[2]) + "</p>")
         continue
       }
       para.push(formatInlineHtml(trimmed))
@@ -1506,6 +1679,7 @@ Item {
   }
 
   function attachScreenshotToChat(newPath) {
+    cancelInflightEdit()
     var nextHist = chatHistory.slice()
     if (answer !== "") {
       nextHist.push({
@@ -1528,10 +1702,20 @@ Item {
     })
     chatHistory = nextHist
     imagePath = newPath
+    handoffFromLabel = ""
+    note = ""
+    reasoning = ""
+    liveThink = ""
+    recommendedModelIdx = -1
+    recommendedCategory = ""
     marks = []
     cropNorm = null
     imageZoom = 1.0
     errorText = ""
+    lastPromptSent = ""
+    editChanged = false
+    editUpdatedPath = ""
+    pendingEditedShot = false
     pendingNewShot = true
     saveCurrentSession()
     Qt.callLater(root.scrollToBottom)
@@ -1633,6 +1817,18 @@ Item {
     }
   }
 
+  function cancelInflightCrop() {
+    pendingSendAfterCrop = false
+    pendingAutoReadAfterCrop = false
+    cropSucceeded = false
+    if (cropProc.running) {
+      cropCancelled = true
+      cropProc.running = false
+    } else {
+      cropCancelled = false
+    }
+  }
+
   function applyCrop() {
     if (!cropNorm || !imagePath || cropProc.running) return
     var area = imageContent()
@@ -1645,26 +1841,29 @@ Item {
     var w = Math.max(1, Math.round((x2 - x1) * area.sw))
     var h = Math.max(1, Math.round((y2 - y1) * area.sh))
     cropSucceeded = false
+    cropCancelled = false
+    pendingAutoReadAfterCrop = false
     cropProc.command = [binPath(), "crop", imagePath, w + "x" + h + "+" + x + "+" + y]
     cropProc.running = true
   }
 
   function onCropLine(line) {
+    if (cropCancelled) return
     var text = String(line || "")
     if (text.indexOf("OK\t") === 0) {
       var outPath = text.substring(3)
       if (outPath.length > 0) {
         cropSucceeded = true
         imagePath = outPath
+        imageVersion += 1
         marks = []
         cropNorm = null
         imageZoom = 1.0
         markCanvas.requestPaint()
-        if (pendingSendAfterCrop) {
-          pendingSendAfterCrop = false
-          sendDraft()
-        } else if (autosend && chatHistory.length === 0 && answer === "") {
-          startRead()
+        if (!pendingSendAfterCrop && autosend && chatHistory.length === 0 && answer === "") {
+          pendingAutoReadAfterCrop = true
+        } else {
+          pendingEditedShot = true
         }
       }
       return
@@ -1672,6 +1871,7 @@ Item {
     if (text.indexOf("ERR\t") === 0) {
       cropSucceeded = false
       pendingSendAfterCrop = false
+      pendingAutoReadAfterCrop = false
       errorText = text.substring(4)
     }
   }
@@ -1721,6 +1921,10 @@ Item {
   }
 
   function handleEscape() {
+    if (editing) {
+      finishEdit(true)
+      return
+    }
     if (historyDrawerOpen) {
       historyDrawerOpen = false
       return
@@ -1759,17 +1963,36 @@ Item {
     clearHover()
   }
 
+  function sendControl(action) {
+    if (controlProc.running) controlProc.running = false
+    controlProc.command = [binPath(), action]
+    controlProc.running = true
+  }
+
+  function cancelInflightAsk() {
+    paused = false
+    pendingAsk = null
+    if (askProc.running) {
+      askStop = true
+      sendControl("stop")
+      askProc.running = false
+    } else {
+      askStop = false
+    }
+    busy = false
+    inflight = ""
+    streamStep = ""
+  }
+
   function closeWindow() {
     focusPrimeTimer.stop()
     focusPrimed = false
     dragging = false
     windowOpen = false
-    editing = false
+    cancelInflightEdit()
     clearHover()
-    if (askProc.running && !silentRun && !backgroundRun) {
-      askStop = true
-      pendingAsk = null
-      askProc.running = false
+    if (!silentRun && !backgroundRun) {
+      cancelInflightAsk()
     }
   }
 
@@ -1777,18 +2000,95 @@ Item {
     var file = String(path || "").replace(/\s+$/g, "")
     if (file.length === 0 || !/\.(png|jpe?g|webp)$/i.test(file)) return
     if (capturingInChat || file === lastInChatShotPath) return
+    if (editing) return
     if (windowOpen && file === imagePath) {
-      refreshShot()
+      if (file === lastEditedWatchPath && (Date.now() - lastEditedWatchMs) < 2000) return
+      refreshShot(file)
+      reanalyzeAfterEdit(file)
       return
     }
     if (!watch) return
     compose(file)
   }
 
-  function refreshShot() {
-    var current = imagePath
-    imagePath = ""
-    imagePath = current
+  function refreshShot(targetPath) {
+    var next = targetPath ? String(targetPath) : ""
+    if (next.length > 0 && next !== imagePath) {
+      imagePath = next
+    }
+    imageVersion += 1
+    if (previewOpen && typeof markCanvas !== "undefined" && markCanvas) {
+      Qt.callLater(function() { markCanvas.requestPaint() })
+    }
+  }
+
+  function reanalyzeAfterEdit(targetPath) {
+    var img = (targetPath && String(targetPath).length > 0) ? String(targetPath) : imagePath
+    if (!img) return
+    cancelInflightCrop()
+    marks = []
+    cropNorm = null
+    imageZoom = 1.0
+    if (typeof markCanvas !== "undefined" && markCanvas) markCanvas.requestPaint()
+
+    var hadProviderTurn = answer !== "" || note !== "" || chatHistory.length > 0 || lastPromptSent !== "" || inflight !== "" || busy || errorText !== ""
+    if (!hadProviderTurn && !autosend) {
+      pendingEditedShot = true
+      return
+    }
+    pendingEditedShot = false
+
+    var hasCompletedAnswer = answer !== "" && inflight === ""
+    var hasPriorContent = hasCompletedAnswer || chatHistory.length > 0 || lastPromptSent !== ""
+    if (hasPriorContent) {
+      var nextHist = chatHistory.slice()
+      if (hasCompletedAnswer) {
+        nextHist.push({
+          role: "assistant",
+          text: answer,
+          model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
+          handoffFrom: handoffFromLabel,
+          blocks: answerBlocks.length > 0 ? answerBlocks : parseMarkdownBlocks(answer)
+        })
+      }
+      var editedCard = {
+        role: "screenshot",
+        imagePath: img,
+        edited: true,
+        text: t("editedShotAttached"),
+        model: "",
+        handoffFrom: "",
+        blocks: []
+      }
+      if (nextHist.length > 0 && nextHist[nextHist.length - 1].role === "screenshot" && nextHist[nextHist.length - 1].edited === true && !hasCompletedAnswer) {
+        nextHist[nextHist.length - 1] = editedCard
+      } else {
+        nextHist.push(editedCard)
+      }
+      chatHistory = nextHist
+      compactChatMode = false
+      handoffFromLabel = ""
+      userTyped = true
+
+      var follow = String(lastPromptSent || "").replace(/^\s+|\s+$/g, "")
+      if (follow === "") follow = t("editedShotPrompt")
+      var prior = buildPriorTranscript()
+      if (prior === "" && note !== "") prior = note
+      var editNotice = "[System: The user edited and saved shot.png after the previous turn. Examine the updated shot.png carefully and answer based on the newly edited image.]"
+      if (prior.indexOf("edited and saved shot.png") < 0) {
+        prior = prior !== "" ? (prior + "\n\n" + editNotice) : editNotice
+      }
+      launch("user", follow, prior, img)
+      Qt.callLater(root.scrollToBottom)
+    } else if (autosend || minimalMode) {
+      answer = ""
+      errorText = ""
+      note = ""
+      userTyped = false
+      launch("read", "", "", img)
+    } else {
+      launch("explain", "", "", img)
+    }
   }
 
   function loadAgents() {
@@ -1812,19 +2112,11 @@ Item {
   function togglePause() {
     if (!busy && inflight === "") return
     paused = !paused
-    controlProc.command = [binPath(), paused ? "pause" : "resume"]
-    controlProc.running = true
+    sendControl(paused ? "pause" : "resume")
   }
 
   function stopAsk() {
-    paused = false
-    askStop = true
-    pendingAsk = null
-    if (askProc.running) askProc.running = false
-    controlProc.command = [binPath(), "stop"]
-    controlProc.running = true
-    busy = false
-    inflight = ""
+    cancelInflightAsk()
   }
 
   function openTerminal() {
@@ -1834,7 +2126,9 @@ Item {
       "Image: " + imagePath,
       ""
     ]
-    if (note) lines.push("Context:\n" + note)
+    var transcript = buildPriorTranscript()
+    if (transcript !== "") lines.push("Conversation History:\n" + transcript)
+    if (note && note !== answer && transcript === "") lines.push("Context:\n" + note)
     if (draft) lines.push("Question:\n" + draft)
     else if (lastPromptSent) lines.push("Question:\n" + lastPromptSent)
     if (answer) lines.push("Previous Diagnosis / Answer:\n" + answer)
@@ -1854,18 +2148,19 @@ Item {
     var gen = generation
     inflight = mode
     busy = mode !== "read"
+    paused = false
     gotAnswerPath = false
     streamStep = ""
     streamRaw = ""
     liveThink = ""
     reasoning = ""
+    saveDrawerOpen = false
+    saveStatus = ""
+    saveStatusMsg = ""
+    savePathText = ""
     if (mode !== "read") {
       answer = ""
       errorText = ""
-      saveDrawerOpen = false
-      saveStatus = ""
-      saveStatusMsg = ""
-      savePathText = ""
     }
     if (follow && String(follow).length > 0) lastPromptSent = String(follow)
     var cmd = [
@@ -1903,9 +2198,11 @@ Item {
     if (askProc.running) {
       askStop = true
       pendingAsk = job
+      sendControl("stop")
       askProc.running = false
       return
     }
+    askStop = false
     askProc.gen = gen
     askProc.command = cmd
     askProc.running = true
@@ -1919,8 +2216,13 @@ Item {
 
   function sendDraft() {
     var question = String(draft || "").replace(/^\s+|\s+$/g, "")
-    if (question.length === 0 && pendingNewShot) {
-      question = t("newShotPrompt")
+    var wasEditedShot = pendingEditedShot
+    if (question.length === 0 && (pendingNewShot || wasEditedShot || marks.length > 0 || cropNorm !== null)) {
+      if (wasEditedShot || (marks.length > 0 && (answer !== "" || chatHistory.length > 0))) {
+        question = lastPromptSent !== "" ? lastPromptSent : t("editedShotPrompt")
+      } else {
+        question = t("newShotPrompt")
+      }
     }
     if (question.length === 0 || !imagePath) return
     // If a crop is currently running, queue send until the cropped file is ready
@@ -1936,6 +2238,7 @@ Item {
     }
     pendingSendAfterCrop = false
     pendingNewShot = false
+    pendingEditedShot = false
     userTyped = true
     draft = ""
     hasUnreadAnswer = false
@@ -1952,6 +2255,17 @@ Item {
         blocks: answerBlocks
       })
     }
+    if (wasEditedShot && (answer !== "" || nextHist.length > 0)) {
+      nextHist.push({
+        role: "screenshot",
+        imagePath: imagePath,
+        edited: true,
+        text: t("editedShotAttached"),
+        model: "",
+        handoffFrom: "",
+        blocks: []
+      })
+    }
     nextHist.push({
       role: "user",
       text: question,
@@ -1966,9 +2280,18 @@ Item {
       var targetCat = classifyFollowup(question, detectedCategory)
       var spec = bestSpecialistFor(targetCat)
       if (spec && spec.id !== model) {
-        handoffFromLabel = producerName + " " + modelLabel
+        var prevModelLabel = ""
+        for (var hi = nextHist.length - 1; hi >= 0; hi--) {
+          if (nextHist[hi] && nextHist[hi].role === "assistant" && nextHist[hi].model) {
+            prevModelLabel = String(nextHist[hi].model)
+            break
+          }
+        }
+        if (prevModelLabel === "") prevModelLabel = activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel)
         provider = spec.provider
         model = spec.id
+        var nextModelLabel = producerName + " " + modelLabel
+        handoffFromLabel = prevModelLabel !== nextModelLabel ? prevModelLabel : ""
         recommendedModelIdx = -1
         recommendedCategory = ""
       } else {
@@ -1990,16 +2313,59 @@ Item {
     }
   }
 
+  function cancelInflightEdit() {
+    editGen += 1
+    editing = false
+    editChanged = false
+    editUpdatedPath = ""
+    if (editProc.running) editProc.running = false
+  }
+
   function beginEdit() {
-    if (!imagePath) return
+    if (!imagePath || (editing && editProc.running)) return
+    cancelInflightCrop()
+    if (editProc.running) editProc.running = false
+    editGen += 1
+    editProc.gen = editGen
+    editChanged = false
+    editUpdatedPath = ""
     editing = true
     editProc.command = [binPath(), "edit", imagePath]
     editProc.running = true
   }
 
-  function finishEdit() {
-    editing = false
-    refreshShot()
+  function onEditLine(line) {
+    if (editProc.gen !== editGen) return
+    var text = String(line || "").replace(/\r?\n$/, "")
+    if (text.indexOf("OK\t") === 0) {
+      var outPath = text.substring(3).replace(/^\s+|\s+$/g, "")
+      if (outPath.length > 0) {
+        editChanged = true
+        editUpdatedPath = outPath
+      }
+    }
+  }
+
+  function finishEdit(manualDone) {
+    var targetPath = editUpdatedPath !== "" ? editUpdatedPath : imagePath
+    var wasChanged = editChanged
+    if (manualDone) {
+      cancelInflightEdit()
+    } else {
+      editing = false
+      editChanged = false
+      editUpdatedPath = ""
+    }
+    if (targetPath !== "") {
+      if (wasChanged) {
+        lastEditedWatchPath = targetPath
+        lastEditedWatchMs = Date.now()
+      }
+      refreshShot(targetPath)
+      if (wasChanged && windowOpen) {
+        reanalyzeAfterEdit(targetPath)
+      }
+    }
     if (windowOpen) Qt.callLater(root.focusField)
   }
 
@@ -2046,8 +2412,13 @@ Item {
     if (text.indexOf("ERR\t") === 0) {
       var errMsg = text.substring(4)
       busy = false
+      paused = false
       inflight = ""
       streamStep = ""
+      reasoning = ""
+      liveThink = ""
+      answer = ""
+      answerBlocks = []
       errorText = errMsg
       if (silentRun && !windowOpen) {
         stealthPopupAnswer = errMsg
@@ -2072,7 +2443,7 @@ Item {
       return
     }
     for (var i = 0; i < modelChoices.length; i++) {
-      if (modelChoices[i].id === targetId && isVendorReady(modelChoices[i].vendorKey)) {
+      if (modelChoices[i].id === targetId && isModelReady(modelChoices[i])) {
         recommendedModelIdx = i
         recommendedCategory = cat
         return
@@ -2121,6 +2492,7 @@ Item {
 
   function takeAnswer(text) {
     if (answerGen !== generation) return
+    answerGen = -1
     streamStep = ""
     var parts = splitReason(text)
     if (parts.reason !== "") reasoning = parts.reason
@@ -2186,8 +2558,14 @@ Item {
         gotAnswerPath = false
         askProc.gen = job.gen
         inflight = job.mode
+        busy = job.mode !== "read"
         askProc.command = job.cmd
         askProc.running = true
+      } else {
+        busy = false
+        inflight = ""
+        paused = false
+        streamStep = ""
       }
       return
     }
@@ -2226,6 +2604,10 @@ Item {
     if (imagePath !== "" && (answer !== "" || chatHistory.length > 0)) {
       saveCurrentSession()
     }
+    generation += 1
+    cancelInflightAsk()
+    cancelInflightCrop()
+    cancelInflightEdit()
     currentSessionId = String((new Date()).getTime())
     imagePath = given
     draft = ""
@@ -2236,6 +2618,14 @@ Item {
     streamRaw = ""
     liveThink = ""
     errorText = ""
+    lastPromptSent = ""
+    editChanged = false
+    editUpdatedPath = ""
+    pendingEditedShot = false
+    saveDrawerOpen = false
+    saveStatus = ""
+    saveStatusMsg = ""
+    savePathText = ""
     userTyped = false
     backgroundRun = false
     hasUnreadAnswer = false
@@ -2256,6 +2646,7 @@ Item {
     silentRun = false
     pendingNewShot = false
     pendingSendAfterCrop = false
+    pendingAutoReadAfterCrop = false
     selectedTurns = []
     copiedTurnIdx = -1
     copiedChatFeedback = false
@@ -2341,7 +2732,7 @@ Item {
 
   FileView {
     id: themeColorsFile
-    path: Color.currentThemePath + "/colors.toml"
+    path: Commons.Color.currentThemePath + "/colors.toml"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -2349,7 +2740,7 @@ Item {
   }
 
   Connections {
-    target: Color
+    target: Commons.Color
     function onAccentChanged() {
       themeColorsFile.reload()
       if (root.answer !== "") root.answerBlocks = root.parseMarkdownBlocks(root.answer)
@@ -2389,9 +2780,14 @@ Item {
   Process {
     id: configProc
     property var queue: []
+    property bool reloadProvidersAfter: false
     onExited: {
       if (queue.length === 0) {
         configReloadCooldown.restart()
+        if (reloadProvidersAfter) {
+          reloadProvidersAfter = false
+          root.loadProviders()
+        }
         return
       }
       var next = queue[0]
@@ -2477,14 +2873,19 @@ Item {
 
   Process {
     id: keySetProc
-    onExited: root.loadProviders()
+    onExited: {
+      root.loadProviders()
+      root.loadAvailableModels(true)
+    }
   }
 
   Process { id: controlProc }
   Process { id: termProc }
   Process {
     id: editProc
-    onExited: if (root.editing) root.finishEdit()
+    property int gen: 0
+    stdout: SplitParser { onRead: function(line) { root.onEditLine(line) } }
+    onExited: if (editProc.gen === root.editGen && (root.editing || root.editChanged)) root.finishEdit(false)
   }
   Process { id: copyProc }
   Process { id: notifyProc }
@@ -2520,8 +2921,22 @@ Item {
     id: cropProc
     stdout: SplitParser { onRead: function(line) { root.onCropLine(line) } }
     onExited: function(exitCode) {
-      if (!root.cropSucceeded) {
+      if (root.cropCancelled) {
+        root.cropCancelled = false
         root.pendingSendAfterCrop = false
+        root.pendingAutoReadAfterCrop = false
+        return
+      }
+      if (root.cropSucceeded) {
+        var doSend = root.pendingSendAfterCrop
+        var doRead = root.pendingAutoReadAfterCrop
+        root.pendingSendAfterCrop = false
+        root.pendingAutoReadAfterCrop = false
+        if (doSend) Qt.callLater(root.sendDraft)
+        else if (doRead) Qt.callLater(root.startRead)
+      } else {
+        root.pendingSendAfterCrop = false
+        root.pendingAutoReadAfterCrop = false
         if (root.errorText === "") root.errorText = "Crop failed"
       }
     }
@@ -2612,7 +3027,7 @@ Item {
     property bool accent: false
     property bool active: false
     property bool danger: false
-    property color customColor: Color.accent
+    property color customColor: Commons.Color.accent
     signal pressed()
 
     readonly property bool iconOnly: label === "" && icon !== ""
@@ -2620,14 +3035,14 @@ Item {
     height: Style.space(24)
     radius: Style.space(6)
     color: {
-      if (danger && btnMouse.containsMouse) return Util.alpha(Color.urgent, 0.20)
+      if (danger && btnMouse.containsMouse) return Util.alpha(Commons.Color.urgent, 0.20)
       if (accent) return btnMouse.containsMouse ? Util.alpha(customColor, 0.28) : Util.alpha(customColor, 0.18)
       if (active) return Util.alpha(customColor, 0.15)
       return btnMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025)
     }
     border.width: 1
     border.color: {
-      if (danger && btnMouse.containsMouse) return Color.urgent
+      if (danger && btnMouse.containsMouse) return Commons.Color.urgent
       if (accent || active) return Util.alpha(customColor, 0.65)
       return btnMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08)
     }
@@ -2643,7 +3058,7 @@ Item {
         visible: navBtn.icon !== ""
         anchors.verticalCenter: parent.verticalCenter
         text: navBtn.icon
-        color: navBtn.danger && btnMouse.containsMouse ? Color.urgent : (navBtn.accent || navBtn.active ? navBtn.customColor : root.fg)
+        color: navBtn.danger && btnMouse.containsMouse ? Commons.Color.urgent : (navBtn.accent || navBtn.active ? navBtn.customColor : root.fg)
         font.family: root.face
         font.pixelSize: navBtn.iconOnly ? Math.round(Style.font.body * 1.15) : Style.font.caption
       }
@@ -2651,7 +3066,7 @@ Item {
         visible: navBtn.label !== ""
         anchors.verticalCenter: parent.verticalCenter
         text: navBtn.label
-        color: navBtn.danger && btnMouse.containsMouse ? Color.urgent : (navBtn.active ? navBtn.customColor : root.fg)
+        color: navBtn.danger && btnMouse.containsMouse ? Commons.Color.urgent : (navBtn.active ? navBtn.customColor : root.fg)
         font.family: root.face
         font.pixelSize: Style.font.caption
         font.bold: navBtn.accent || navBtn.active
@@ -2698,7 +3113,7 @@ Item {
       id: cardInputMask
       item: root.windowOpen ? mainCard : null
     }
-    mask: root.effectiveDocked || root.dragging || root.fullscreen ? null : cardInputMask
+    mask: (root.effectiveDocked && !root.editing) || root.dragging || (root.fullscreen && !root.editing) ? null : cardInputMask
 
     FocusScope {
       id: winRoot
@@ -2708,23 +3123,31 @@ Item {
 
       Rectangle {
         id: mainCard
-        readonly property int headerNeededWidth: leftHeaderRow.implicitWidth + rightHeaderRow.implicitWidth + Style.space(28) + root.pad * 2
+        readonly property int headerNeededWidth: (
+          (dragGrip.visible ? dragGrip.implicitWidth + Style.space(6) : 0)
+          + modelPill.naturalWidth
+          + (root.handoffFromLabel !== "" && !root.effectiveDocked ? Math.min(handoffBadge.naturalWidth, Style.space(240)) + Style.space(6) : 0)
+          + (sysDebugPill.visible ? sysDebugPill.naturalWidth + Style.space(6) : 0)
+          + rightHeaderRow.implicitWidth + Style.space(28) + root.pad * 2
+        )
         readonly property real padEdge: Style.space(12)
-        readonly property real floatingContentHeight: topSection.implicitHeight + Style.space(12) + middleCol.implicitHeight + (!root.editing ? Style.space(12) + bottomSection.implicitHeight : 0) + root.pad * 2
+        readonly property real floatingContentHeight: topSection.implicitHeight + (!root.editing ? Style.space(12) + middleCol.implicitHeight + Style.space(12) + bottomSection.implicitHeight : 0) + root.pad * 2
         width: {
+          if (root.editing) return Math.min(winRoot.width - Style.space(32), 420)
           if (root.fullscreen) return Math.max(Style.space(480), winRoot.width - Style.space(24))
           if (root.effectiveDocked) return Math.max(Style.space(320), winRoot.width - Style.space(12))
-          if (root.editing) return Math.min(winRoot.width - Style.space(32), 420)
           if (root.compactChatMode) return Math.min(winRoot.width - Style.space(32), Math.max(520, headerNeededWidth))
           if (root.hudPlacement === "corner") return Math.min(winRoot.width - Style.space(32), Math.max(660, headerNeededWidth))
           return Math.min(winRoot.width - Style.space(32), Math.max(820, headerNeededWidth))
         }
         height: {
+          if (root.editing) return Math.min(winRoot.height - Style.space(64), floatingContentHeight)
           if (root.fullscreen) return Math.max(Style.space(360), winRoot.height - Style.space(56))
           if (root.effectiveDocked) return Math.max(Style.space(240), winRoot.height - Style.space(12))
           return Math.min(winRoot.height - Style.space(64), floatingContentHeight)
         }
         x: {
+          if (root.editing) return Math.max(Style.space(8), (winRoot.width - width) / 2)
           if (root.fullscreen) return Style.space(12)
           if (root.effectiveDocked) return Style.space(6)
           if (root.hasCustomPos) return Math.max(Style.space(8), Math.min(winRoot.width - width - Style.space(8), root.customX))
@@ -2732,6 +3155,7 @@ Item {
           return Math.max(Style.space(8), (winRoot.width - width) / 2)
         }
         y: {
+          if (root.editing) return Math.max(Style.space(44), winRoot.height - height - padEdge)
           if (root.fullscreen) return Style.space(44)
           if (root.effectiveDocked) return Style.space(6)
           if (root.hasCustomPos) return Math.max(Style.space(44), Math.min(winRoot.height - height - Style.space(8), root.customY))
@@ -2741,7 +3165,7 @@ Item {
         radius: root.radius
         color: Util.alpha(root.bg, 0.96)
         border.width: 1
-        border.color: root.stage === "analysing" ? Util.alpha(Color.accent, 0.45) : root.line
+        border.color: root.stage === "analysing" ? Util.alpha(Commons.Color.accent, 0.45) : root.line
         clip: true
 
         Behavior on width { enabled: !root.dragging && !root.effectiveDocked; NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
@@ -2807,14 +3231,18 @@ Item {
             Row {
               id: leftHeaderRow
               anchors.left: parent.left
+              anchors.right: rightHeaderRow.left
+              anchors.rightMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(6)
+              clip: true
 
               PlainText {
+                id: dragGrip
                 visible: !root.effectiveDocked
                 anchors.verticalCenter: parent.verticalCenter
                 text: "⠿"
-                color: dragArea.containsMouse || root.dragging ? Color.accent : root.dim
+                color: dragArea.containsMouse || root.dragging ? Commons.Color.accent : root.dim
                 font.family: root.face
                 font.pixelSize: Style.font.caption
               }
@@ -2822,26 +3250,34 @@ Item {
               // Sleek Model Selector Button (tight 24px box, 6px corners, subtle 8% border, no ✦ icon)
               Rectangle {
                 id: modelPill
+                readonly property real naturalWidth: modelPillText.implicitWidth + (modelPulseDot.visible ? modelPulseDot.width + Style.space(5) : 0) + Style.space(10)
+                readonly property real maxWidth: Math.max(Style.space(84), leftHeaderRow.width - (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0) - (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0))
                 anchors.verticalCenter: parent.verticalCenter
-                width: modelBadgeRow.implicitWidth + Style.space(10)
+                width: Math.min(naturalWidth, maxWidth)
                 height: Style.space(24)
                 radius: Style.space(6)
                 color: modelBadgeMouse.containsMouse || root.modelPickerOpen ? root.surfaceHover : Util.alpha(root.fg, 0.025)
                 border.width: 1
-                border.color: modelBadgeMouse.containsMouse || root.modelPickerOpen ? Color.accent : Util.alpha(root.fg, 0.08)
+                border.color: modelBadgeMouse.containsMouse || root.modelPickerOpen ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
+                clip: true
 
                 Row {
                   id: modelBadgeRow
-                  anchors.centerIn: parent
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.leftMargin: Style.space(5)
+                  anchors.rightMargin: Style.space(5)
+                  anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(5)
 
                   Rectangle {
+                    id: modelPulseDot
                     visible: root.stage === "analysing"
                     anchors.verticalCenter: parent.verticalCenter
                     width: Style.space(5)
                     height: Style.space(5)
                     radius: width / 2
-                    color: Color.accent
+                    color: Commons.Color.accent
                     SequentialAnimation on opacity {
                       running: root.stage === "analysing" && !root.paused && Style.duration(100) > 0
                       loops: Animation.Infinite
@@ -2851,12 +3287,15 @@ Item {
                   }
 
                   PlainText {
+                    id: modelPillText
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, modelBadgeRow.width - (modelPulseDot.visible ? modelPulseDot.width + modelBadgeRow.spacing : 0))
                     text: root.producerName + " · " + root.modelLabel + " ▾"
                     color: root.fg
                     font.family: root.face
                     font.pixelSize: Style.font.caption
                     font.bold: true
+                    elide: Text.ElideRight
                   }
                 }
 
@@ -2875,42 +3314,59 @@ Item {
                 }
               }
 
-              // Subtle Handoff Badge when Turn 2 automatically delegated to a specialist AI (shown in header when floating/fullscreen)
+              // Subtle Handoff Badge when Turn 2 automatically delegated to a specialist AI (shown in header when floating/fullscreen and space permits)
               Rectangle {
-                visible: root.handoffFromLabel !== "" && !root.effectiveDocked
+                id: handoffBadge
+                readonly property real naturalWidth: handoffLbl.implicitWidth + Style.space(10)
+                readonly property real usedWidth: (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0)
+                  + modelPill.width + leftHeaderRow.spacing
+                  + (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0)
+                readonly property real availWidth: Math.max(0, leftHeaderRow.width - usedWidth)
+                visible: root.handoffFromLabel !== "" && !root.effectiveDocked && availWidth >= Style.space(56)
                 anchors.verticalCenter: parent.verticalCenter
-                width: visible ? handoffRow.implicitWidth + Style.space(10) : 0
+                width: visible ? Math.min(naturalWidth, availWidth) : 0
                 height: Style.space(24)
                 radius: Style.space(6)
-                color: Util.alpha(Color.accent, 0.10)
+                color: Util.alpha(Commons.Color.accent, 0.10)
                 border.width: 1
-                border.color: Util.alpha(Color.accent, 0.35)
+                border.color: Util.alpha(Commons.Color.accent, 0.35)
+                clip: true
 
-                Row {
-                  id: handoffRow
-                  anchors.centerIn: parent
-                  spacing: Style.space(4)
-                  PlainText {
-                    text: root.t("handoffFrom") + " " + root.handoffFromLabel
-                    color: Color.accent
-                    font.family: root.face
-                    font.pixelSize: Math.max(9, Style.font.caption - 1)
-                    font.bold: true
-                  }
+                PlainText {
+                  id: handoffLbl
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.leftMargin: Style.space(5)
+                  anchors.rightMargin: Style.space(5)
+                  text: root.t("handoffFrom") + " " + root.handoffFromLabel
+                  color: Commons.Color.accent
+                  font.family: root.face
+                  font.pixelSize: Math.max(9, Style.font.caption - 1)
+                  font.bold: true
+                  elide: Text.ElideRight
+                }
+
+                MouseArea {
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  acceptedButtons: Qt.NoButton
+                  onContainsMouseChanged: root.setHover(handoffBadge, containsMouse, handoffLbl.text)
                 }
               }
 
               // Opt-in System Debug indicator pill (visible only when System Debug is enabled)
               Rectangle {
                 id: sysDebugPill
+                readonly property real naturalWidth: sysDebugLbl.implicitWidth + Style.space(10)
                 visible: root.systemDebug
                 anchors.verticalCenter: parent.verticalCenter
-                width: visible ? sysDebugRow.implicitWidth + Style.space(10) : 0
+                width: visible ? naturalWidth : 0
                 height: Style.space(24)
                 radius: Style.space(6)
-                color: sysDebugMouse.containsMouse ? Util.alpha(Color.urgent, 0.22) : Util.alpha(Color.urgent, 0.12)
+                color: sysDebugMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.22) : Util.alpha(Commons.Color.urgent, 0.12)
                 border.width: 1
-                border.color: Util.alpha(Color.urgent, 0.55)
+                border.color: Util.alpha(Commons.Color.urgent, 0.55)
 
                 Row {
                   id: sysDebugRow
@@ -2918,8 +3374,9 @@ Item {
                   spacing: Style.space(4)
 
                   PlainText {
+                    id: sysDebugLbl
                     text: "SYSDEBUG"
-                    color: Color.urgent
+                    color: Commons.Color.urgent
                     font.family: root.face
                     font.pixelSize: Style.font.caption
                     font.bold: true
@@ -3010,48 +3467,283 @@ Item {
             }
           }
 
-          // 1b. INLINE QUICK MODEL SWITCHER (1-click switching between all active built-in & custom models)
-          Flow {
+          // 1b. INLINE SMART MODEL & AGENT PICKER DRAWER
+          Rectangle {
+            id: modelPickerDrawer
             visible: !root.editing && root.modelPickerOpen
             width: parent.width
-            spacing: Style.space(6)
+            height: visible ? (pickerCol.implicitHeight + Style.space(16)) : 0
+            radius: Style.space(9)
+            color: root.surface
+            border.width: 1
+            border.color: root.line
+            clip: true
 
-            Repeater {
-              model: root.modelChoices
-              delegate: Rectangle {
-                required property var modelData
-                required property int index
-                readonly property bool ready: root.isVendorReady(modelData.vendorKey)
-                readonly property bool selected: root.model === modelData.id
-                visible: ready
-                width: visible ? mpRow.implicitWidth + Style.space(10) : 0
-                height: Style.space(24)
-                radius: Style.space(6)
-                color: selected ? Util.alpha(Color.accent, 0.18) : (mpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                border.width: 1
-                border.color: selected ? Util.alpha(Color.accent, 0.65) : (mpMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08))
+            Column {
+              id: pickerCol
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: Style.space(8)
+              spacing: Style.space(8)
 
-                Row {
-                  id: mpRow
-                  anchors.centerIn: parent
-                  spacing: Style.space(5)
+              // Header: Title + Vendor Filter Tabs + Add Model button
+              Item {
+                width: parent.width
+                height: Math.max(pickerTitleRow.implicitHeight, addModelToggleBtn.height)
+
+                Flow {
+                  id: pickerTitleRow
+                  anchors.left: parent.left
+                  anchors.right: addModelToggleBtn.left
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: Style.space(4)
+
                   PlainText {
-                    text: modelData.vendor + " · " + modelData.label
-                    color: selected ? Color.accent : root.fg
+                    height: Style.space(20)
+                    verticalAlignment: Text.AlignVCenter
+                    text: "✦ " + (root.activeLang === "no" ? "AI Modeller" : "AI Models") + "  "
+                    color: root.fg
                     font.family: root.face
                     font.pixelSize: Style.font.caption
-                    font.bold: selected
+                    font.bold: true
+                  }
+
+                  Repeater {
+                    model: [
+                      { id: "all", label: root.activeLang === "no" ? "Alle" : "All" },
+                      { id: "gemini", label: "Gemini" },
+                      { id: "anthropic", label: "Claude" },
+                      { id: "xai", label: "Grok" },
+                      { id: "openai", label: "OpenAI" },
+                      { id: "qwen", label: "Qwen" },
+                      { id: "local", label: "Local" }
+                    ]
+                    delegate: Rectangle {
+                      required property var modelData
+                      readonly property bool active: root.modelPickerVendorFilter === modelData.id
+                      width: tabTxt.implicitWidth + Style.space(10)
+                      height: Style.space(20)
+                      radius: Style.space(4)
+                      color: active ? Util.alpha(Commons.Color.accent, 0.22) : (tabMouse.containsMouse ? root.surfaceHover : "transparent")
+                      border.width: 1
+                      border.color: active ? Commons.Color.accent : (tabMouse.containsMouse ? Util.alpha(root.fg, 0.18) : "transparent")
+
+                      PlainText {
+                        id: tabTxt
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        color: active ? Commons.Color.accent : root.dim
+                        font.family: root.face
+                        font.pixelSize: Style.font.caption - 1
+                        font.bold: active
+                      }
+
+                      MouseArea {
+                        id: tabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.modelPickerVendorFilter = modelData.id
+                      }
+                    }
                   }
                 }
 
-                MouseArea {
-                  id: mpMouse
+                Rectangle {
+                  id: addModelToggleBtn
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: addBtnTxt.implicitWidth + Style.space(10)
+                  height: Style.space(20)
+                  radius: Style.space(4)
+                  color: root.modelPickerAddOpen ? Util.alpha(Commons.Color.accent, 0.2) : (addBtnMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.04))
+                  border.width: 1
+                  border.color: root.modelPickerAddOpen ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+
+                  PlainText {
+                    id: addBtnTxt
+                    anchors.centerIn: parent
+                    text: root.modelPickerAddOpen ? "✕ " + (root.activeLang === "no" ? "Lukk" : "Close") : "+ " + (root.activeLang === "no" ? "Legg til" : "Add Model")
+                    color: root.modelPickerAddOpen ? Commons.Color.accent : root.fg
+                    font.family: root.face
+                    font.pixelSize: Style.font.caption - 1
+                  }
+
+                  MouseArea {
+                    id: addBtnMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.modelPickerAddOpen = !root.modelPickerAddOpen
+                  }
+                }
+              }
+
+              // Expandable form to add a custom model
+              Rectangle {
+                visible: root.modelPickerAddOpen
+                width: parent.width
+                height: visible ? Style.space(32) : 0
+                radius: Style.space(6)
+                color: Util.alpha(root.fg, 0.03)
+                border.width: 1
+                border.color: Util.alpha(root.fg, 0.1)
+
+                Row {
                   anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    root.pickModelAt(index)
-                    root.modelPickerOpen = false
+                  anchors.margins: Style.space(4)
+                  spacing: Style.space(6)
+
+                  Rectangle {
+                    width: Style.space(80)
+                    height: parent.height
+                    radius: Style.space(4)
+                    color: root.surfaceHover
+                    border.width: 1
+                    border.color: Util.alpha(root.fg, 0.15)
+
+                    PlainText {
+                      anchors.centerIn: parent
+                      text: root.modelPickerNewVendor.toUpperCase()
+                      color: Commons.Color.accent
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption - 1
+                      font.bold: true
+                    }
+
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        var vlist = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
+                        var idx = vlist.indexOf(root.modelPickerNewVendor)
+                        root.modelPickerNewVendor = vlist[(idx + 1) % vlist.length]
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    width: Math.max(Style.space(80), parent.width - Style.space(152))
+                    height: parent.height
+                    radius: Style.space(4)
+                    color: root.surface
+                    border.width: 1
+                    border.color: newModelInput.activeFocus ? Commons.Color.accent : Util.alpha(root.fg, 0.15)
+
+                    TextInput {
+                      id: newModelInput
+                      anchors.fill: parent
+                      anchors.leftMargin: Style.space(6)
+                      anchors.rightMargin: Style.space(6)
+                      verticalAlignment: TextInput.AlignVCenter
+                      color: root.fg
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                      clip: true
+                      text: root.modelPickerNewId
+                      onTextChanged: root.modelPickerNewId = text
+                      onAccepted: addBtnAction.trigger()
+
+                      PlainText {
+                        anchors.fill: parent
+                        verticalAlignment: Text.AlignVCenter
+                        text: root.activeLang === "no" ? "Skriv inn modell-ID (f.eks. claude-3-7-sonnet)..." : "Enter model ID..."
+                        color: root.dim
+                        font.family: root.face
+                        font.pixelSize: Style.font.caption
+                        visible: newModelInput.text.length === 0 && !newModelInput.activeFocus
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    id: addBtnAction
+                    function trigger() {
+                      if (root.modelPickerNewId.replace(/^\s+|\s+$/g, "").length > 0) {
+                        root.addCustomModel(root.modelPickerNewVendor, root.modelPickerNewId, root.modelPickerNewId)
+                        root.modelPickerNewId = ""
+                        root.modelPickerAddOpen = false
+                      }
+                    }
+                    width: Style.space(60)
+                    height: parent.height
+                    radius: Style.space(4)
+                    color: Commons.Color.accent
+
+                    PlainText {
+                      anchors.centerIn: parent
+                      text: root.activeLang === "no" ? "Lagre" : "Save"
+                      color: Commons.Color.background
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: addBtnAction.trigger()
+                    }
+                  }
+                }
+              }
+
+              // Filtrert modell-liste
+              Flow {
+                width: parent.width
+                spacing: Style.space(6)
+
+                Repeater {
+                  model: root.modelChoices
+                  delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property bool ready: root.isModelReady(modelData)
+                    readonly property bool selected: root.model === modelData.id
+                    readonly property bool matchesFilter: root.modelPickerVendorFilter === "all" ||
+                                                          String(modelData.vendorKey || "").toLowerCase() === root.modelPickerVendorFilter ||
+                                                          (root.modelPickerVendorFilter === "anthropic" && String(modelData.vendor || "").toLowerCase().indexOf("claude") !== -1)
+                    visible: ready && matchesFilter
+                    width: visible ? mpRow.implicitWidth + Style.space(12) : 0
+                    height: visible ? Style.space(26) : 0
+                    radius: Style.space(6)
+                    color: selected ? Util.alpha(Commons.Color.accent, 0.2) : (mpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.03))
+                    border.width: 1
+                    border.color: selected ? Commons.Color.accent : (mpMouse.containsMouse ? Util.alpha(root.fg, 0.25) : Util.alpha(root.fg, 0.08))
+
+                    Row {
+                      id: mpRow
+                      anchors.centerIn: parent
+                      spacing: Style.space(5)
+
+                      PlainText {
+                        text: (selected ? "● " : "") + modelData.vendor + " · " + modelData.label + (modelData.reasoning ? " 🧠" : "")
+                        color: selected ? Commons.Color.accent : root.fg
+                        font.family: root.face
+                        font.pixelSize: Style.font.caption
+                        font.bold: selected
+                      }
+
+                      PlainText {
+                        visible: modelData.custom === true
+                        text: "★"
+                        color: Commons.Color.accent
+                        font.pixelSize: Style.font.caption - 2
+                      }
+                    }
+
+                    MouseArea {
+                      id: mpMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        root.pickModelAt(index)
+                        root.modelPickerOpen = false
+                      }
+                    }
                   }
                 }
               }
@@ -3098,15 +3790,15 @@ Item {
                   width: clrHistLbl.implicitWidth + Style.space(12)
                   height: Style.space(20)
                   radius: Style.space(5)
-                  color: clrHistMouse.containsMouse ? Util.alpha(Color.urgent, 0.2) : "transparent"
+                  color: clrHistMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.2) : "transparent"
                   border.width: 1
-                  border.color: clrHistMouse.containsMouse ? Color.urgent : root.line
+                  border.color: clrHistMouse.containsMouse ? Commons.Color.urgent : root.line
 
                   PlainText {
                     id: clrHistLbl
                     anchors.centerIn: parent
                     text: root.t("clearHistory")
-                    color: clrHistMouse.containsMouse ? Color.urgent : root.dim
+                    color: clrHistMouse.containsMouse ? Commons.Color.urgent : root.dim
                     font.family: root.face
                     font.pixelSize: Math.max(9, Style.font.caption - 1)
                   }
@@ -3152,21 +3844,24 @@ Item {
                       height: Style.space(32)
                       radius: Style.space(6)
                       color: isCurrent
-                        ? Util.alpha(Color.accent, 0.16)
-                        : (hRowMouse.containsMouse ? root.surfaceHover : Util.alpha(Color.background, 0.35))
+                        ? Util.alpha(Commons.Color.accent, 0.16)
+                        : (hRowMouse.containsMouse ? root.surfaceHover : Util.alpha(Commons.Color.background, 0.35))
                       border.width: 1
-                      border.color: isCurrent || hRowMouse.containsMouse ? Color.accent : "transparent"
+                      border.color: isCurrent || hRowMouse.containsMouse ? Commons.Color.accent : "transparent"
 
                       Row {
+                        id: histRowInner
                         anchors.fill: parent
                         anchors.leftMargin: Style.space(8)
                         anchors.rightMargin: Style.space(8)
                         spacing: Style.space(8)
+                        clip: true
 
                         PlainText {
+                          id: histTimeLbl
                           anchors.verticalCenter: parent.verticalCenter
                           text: modelData.timeLabel || ""
-                          color: Color.accent
+                          color: Commons.Color.accent
                           font.family: root.face
                           font.pixelSize: Math.max(9, Style.font.caption - 1)
                           font.bold: true
@@ -3174,7 +3869,7 @@ Item {
 
                         PlainText {
                           anchors.verticalCenter: parent.verticalCenter
-                          width: parent.width - Style.space(115)
+                          width: Math.max(0, histRowInner.width - histTimeLbl.implicitWidth - histModelLbl.width - Style.space(16))
                           text: modelData.title || ""
                           color: root.fg
                           font.family: root.face
@@ -3183,7 +3878,9 @@ Item {
                         }
 
                         PlainText {
+                          id: histModelLbl
                           anchors.verticalCenter: parent.verticalCenter
+                          width: Math.min(implicitWidth, Math.max(Style.space(48), histRowInner.width * 0.30))
                           text: modelData.activeTurnModelLabel || ""
                           color: root.dim
                           font.family: root.face
@@ -3213,15 +3910,19 @@ Item {
             spacing: Style.space(12)
 
             NavButton {
+              id: doneEditBtn
+              anchors.verticalCenter: parent.verticalCenter
               icon: "✓"
               label: root.t("doneEdit")
               tip: root.t("tipDoneEdit")
               accent: true
-              onPressed: root.finishEdit()
+              onPressed: root.finishEdit(true)
             }
 
             PlainText {
               anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, parent.width - doneEditBtn.width - parent.spacing)
+              wrapMode: Text.WordWrap
               text: root.t("editMsg")
               color: root.dim
               font.family: root.face
@@ -3277,24 +3978,26 @@ Item {
                 return Style.space(255)
               }
               radius: Style.space(8)
-              color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.55)
+              color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.55)
               border.width: 1
               border.color: Util.alpha(root.fg, 0.08)
               clip: true
 
-              // Steady slim top bar for Zoom + Pan / Arrow / Box / Crop / Undo / Clear (never collapses while preview is open)
+              // Steady slim top bar for Zoom + Pan / Arrow / Box / Crop / Undo / Clear (wraps cleanly on narrow docked widths)
               Rectangle {
                 id: annotBar
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
-                height: Style.space(32)
+                height: Math.max(Style.space(32), toolBarFlow.implicitHeight + Style.space(8))
                 clip: true
                 color: Util.alpha(root.fg, 0.04)
 
-                Row {
-                  id: toolBarRow
+                Flow {
+                  id: toolBarFlow
+                  anchors.left: parent.left
                   anchors.right: parent.right
+                  anchors.leftMargin: Style.space(6)
                   anchors.rightMargin: Style.space(6)
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(4)
@@ -3322,9 +4025,9 @@ Item {
                   }
 
                   Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
                     width: 1
                     height: Style.space(14)
+                    y: Style.space(5)
                     color: root.line
                     opacity: 0.55
                   }
@@ -3449,7 +4152,7 @@ Item {
                       anchors.fill: parent
                       anchors.margins: Style.space(6)
                       visible: frame.visible
-                      source: root.fileUrl(root.imagePath)
+                      source: root.fileUrl(root.imagePath, root.imageVersion)
                       fillMode: Image.PreserveAspectFit
                       asynchronous: false
                       smooth: true
@@ -3599,7 +4302,7 @@ Item {
                 width: resizeMouse.containsMouse || resizeMouse.pressed ? Style.space(64) : Style.space(40)
                 height: Style.space(3)
                 radius: height / 2
-                color: resizeMouse.containsMouse || resizeMouse.pressed ? Color.accent : Util.alpha(root.fg, 0.22)
+                color: resizeMouse.containsMouse || resizeMouse.pressed ? Commons.Color.accent : Util.alpha(root.fg, 0.22)
                 Behavior on width { NumberAnimation { duration: Style.duration(120) } }
                 Behavior on color { ColorAnimation { duration: Style.duration(120) } }
               }
@@ -3653,9 +4356,9 @@ Item {
                   width: Math.min(parent.width * 0.82, userMsgLbl.implicitWidth + Style.space(24))
                   implicitHeight: userMsgLbl.implicitHeight + Style.space(16)
                   radius: Style.space(10)
-                  color: Util.alpha(Color.accent, 0.16)
+                  color: Util.alpha(Commons.Color.accent, 0.16)
                   border.width: 1
-                  border.color: Util.alpha(Color.accent, 0.45)
+                  border.color: Util.alpha(Commons.Color.accent, 0.45)
 
                   PlainText {
                     id: userMsgLbl
@@ -3674,12 +4377,13 @@ Item {
                   id: shotBubble
                   visible: parent.isShot
                   anchors.right: parent.right
-                  width: shotBubbleRow.implicitWidth + Style.space(18)
+                  width: Math.min(parent.width, shotBubbleRow.implicitWidth + Style.space(18))
                   implicitHeight: Style.space(52)
                   radius: Style.space(10)
-                  color: shotBubbleMouse.containsMouse ? root.surfaceHover : Util.alpha(Color.accent, 0.08)
+                  color: shotBubbleMouse.containsMouse ? root.surfaceHover : Util.alpha(Commons.Color.accent, 0.08)
                   border.width: 1
-                  border.color: shotBubbleMouse.containsMouse ? Color.accent : Util.alpha(Color.accent, 0.35)
+                  border.color: shotBubbleMouse.containsMouse ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.35)
+                  clip: true
 
                   Row {
                     id: shotBubbleRow
@@ -3691,7 +4395,7 @@ Item {
                       height: Style.space(36)
                       anchors.verticalCenter: parent.verticalCenter
                       radius: Style.space(5)
-                      color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.65)
+                      color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.65)
                       border.width: 1
                       border.color: Util.alpha(root.fg, 0.12)
                       clip: true
@@ -3699,7 +4403,7 @@ Item {
                       Image {
                         anchors.fill: parent
                         anchors.margins: 1
-                        source: parent.visible && modelData.imagePath ? root.fileUrl(modelData.imagePath) : ""
+                        source: parent.visible && modelData.imagePath ? root.fileUrl(modelData.imagePath, root.imageVersion) : ""
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: false
@@ -3709,21 +4413,26 @@ Item {
                     Column {
                       anchors.verticalCenter: parent.verticalCenter
                       spacing: Style.space(2)
+                      readonly property real maxTextW: Math.max(Style.space(80), dock.width - Style.space(96))
 
                       PlainText {
+                        width: Math.min(implicitWidth, parent.maxTextW)
                         text: modelData.text || root.t("newShotAttached")
-                        color: Color.accent
+                        color: Commons.Color.accent
                         font.family: root.face
                         font.pixelSize: Style.font.caption
                         font.bold: true
+                        elide: Text.ElideRight
                       }
 
                       PlainText {
+                        width: Math.min(implicitWidth, parent.maxTextW)
                         text: {
                           var p = String(modelData.imagePath || "")
                           var slash = p.lastIndexOf("/")
                           return slash >= 0 ? p.substring(slash + 1) : p
                         }
+                        elide: Text.ElideMiddle
                         color: root.dim
                         font.family: root.face
                         font.pixelSize: Math.max(9, Style.font.caption - 1)
@@ -3753,9 +4462,9 @@ Item {
                   width: parent.width
                   implicitHeight: pastAiCol.implicitHeight + Style.space(16)
                   radius: Style.space(10)
-                  color: root.isTurnSelected(parent.index) ? Util.alpha(Color.accent, 0.09) : Util.alpha(root.fg, 0.022)
+                  color: root.isTurnSelected(parent.index) ? Util.alpha(Commons.Color.accent, 0.09) : Util.alpha(root.fg, 0.022)
                   border.width: root.isTurnSelected(parent.index) ? 1.5 : 0
-                  border.color: Color.accent
+                  border.color: Commons.Color.accent
 
                   Column {
                     id: pastAiCol
@@ -3765,6 +4474,10 @@ Item {
                     spacing: Style.space(6)
 
                     Item {
+                      id: pastAiHeaderRow
+                      readonly property bool hasHandoff: (modelData.handoffFrom || "") !== ""
+                      readonly property string handoffFullText: root.t("handoffFrom") + " " + (modelData.handoffFrom || "")
+                      readonly property bool handoffInline: hasHandoff && (pastAiModelLbl.implicitWidth + Style.space(6) + pastAiHandoffInline.implicitWidth) <= pastAiHeaderLeft.width
                       width: parent.width
                       height: Style.space(22)
 
@@ -3778,20 +4491,23 @@ Item {
                         clip: true
                         PlainText {
                           id: pastAiModelLbl
+                          anchors.verticalCenter: parent.verticalCenter
+                          width: Math.min(implicitWidth, pastAiHeaderLeft.width)
                           text: modelData.model || (root.producerName + " " + root.modelLabel)
                           color: root.dim
                           font.family: root.face
                           font.pixelSize: Style.font.caption
                           font.bold: true
+                          elide: Text.ElideRight
                         }
                         PlainText {
-                          visible: (modelData.handoffFrom || "") !== ""
-                          width: Math.max(0, pastAiHeaderLeft.width - pastAiModelLbl.implicitWidth - Style.space(6))
-                          text: "· " + root.t("handoffFrom") + " " + (modelData.handoffFrom || "")
-                          color: Color.accent
+                          id: pastAiHandoffInline
+                          visible: pastAiHeaderRow.handoffInline
+                          anchors.verticalCenter: parent.verticalCenter
+                          text: "· " + pastAiHeaderRow.handoffFullText
+                          color: Commons.Color.accent
                           font.family: root.face
                           font.pixelSize: Math.max(9, Style.font.caption - 1)
-                          elide: Text.ElideRight
                         }
                       }
 
@@ -3806,16 +4522,16 @@ Item {
                           height: Style.space(20)
                           radius: Style.space(5)
                           color: root.isTurnSelected(index)
-                            ? Util.alpha(Color.accent, 0.22)
+                            ? Util.alpha(Commons.Color.accent, 0.22)
                             : (pSelMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
                           border.width: 1
-                          border.color: root.isTurnSelected(index) ? Color.accent : Util.alpha(root.fg, 0.08)
+                          border.color: root.isTurnSelected(index) ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
 
                           PlainText {
                             id: pSelLbl
                             anchors.centerIn: parent
-                            text: root.isTurnSelected(index) ? ("✓ " + root.t("selectedTurn")) : root.t("selectTurn")
-                            color: root.isTurnSelected(index) ? Color.accent : root.dim
+                            text: root.isTurnSelected(index) ? root.t("selectedTurn") : root.t("selectTurn")
+                            color: root.isTurnSelected(index) ? Commons.Color.accent : root.dim
                             font.family: root.face
                             font.pixelSize: Math.max(9, Style.font.caption - 1)
                           }
@@ -3857,6 +4573,16 @@ Item {
                       }
                     }
 
+                    PlainText {
+                      visible: pastAiHeaderRow.hasHandoff && !pastAiHeaderRow.handoffInline
+                      width: parent.width
+                      text: "↳ " + pastAiHeaderRow.handoffFullText
+                      color: Commons.Color.accent
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, Style.font.caption - 1)
+                      wrapMode: Text.Wrap
+                    }
+
                     Repeater {
                       model: modelData.blocks || []
                       delegate: Item {
@@ -3873,8 +4599,8 @@ Item {
                           readOnly: true
                           selectByMouse: true
                           color: root.bodyText
-                          selectionColor: Color.accent
-                          selectedTextColor: Color.background
+                          selectionColor: Commons.Color.accent
+                          selectedTextColor: Commons.Color.background
                           font.family: root.face
                           font.pixelSize: Style.font.body
                           wrapMode: TextEdit.WordWrap
@@ -3886,7 +4612,7 @@ Item {
                           width: parent.width
                           implicitHeight: pastCodeText.implicitHeight + Style.space(14)
                           radius: Style.space(7)
-                          color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.72)
+                          color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.72)
                           border.width: 1
                           border.color: root.line
 
@@ -3899,8 +4625,8 @@ Item {
                             readOnly: true
                             selectByMouse: true
                             color: root.fg
-                            selectionColor: Color.accent
-                            selectedTextColor: Color.background
+                            selectionColor: Commons.Color.accent
+                            selectedTextColor: Commons.Color.background
                             font.family: root.face
                             font.pixelSize: Style.font.body
                             wrapMode: TextEdit.WordWrap
@@ -3929,7 +4655,7 @@ Item {
                 PlainText {
                   anchors.verticalCenter: parent.verticalCenter
                   text: "•••"
-                  color: Color.accent
+                  color: Commons.Color.accent
                   font.family: root.face
                   font.pixelSize: Style.font.body
                   font.bold: true
@@ -3954,21 +4680,95 @@ Item {
             Rectangle {
               width: parent.width
               visible: root.errorText !== ""
-              height: visible ? errText.implicitHeight + Style.space(16) : 0
+              height: visible ? (errCol.implicitHeight + Style.space(20)) : 0
               radius: Style.space(8)
-              color: Util.alpha(Color.urgent, 0.14)
+              color: Util.alpha(Commons.Color.urgent, 0.14)
               border.width: 1
-              border.color: Color.urgent
+              border.color: Commons.Color.urgent
 
-              PlainText {
-                id: errText
-                anchors.centerIn: parent
-                width: parent.width - Style.space(24)
-                text: "⚠ " + root.errorText
-                color: Color.urgent
-                font.family: root.face
-                font.pixelSize: Style.font.body
-                wrapMode: Text.WordWrap
+              Column {
+                id: errCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: Style.space(10)
+                spacing: Style.space(8)
+
+                PlainText {
+                  width: parent.width
+                  text: (root.isQuotaError ? (root.activeLang === "no" ? "⚠ Kvote / kreditter oppbrukt: " : "⚠ Quota / credits reached: ") : "⚠ ") + root.errorText
+                  color: Commons.Color.urgent
+                  font.family: root.face
+                  font.pixelSize: Style.font.body
+                  wrapMode: Text.WordWrap
+                }
+
+                Row {
+                  visible: root.isQuotaError
+                  spacing: Style.space(8)
+
+                  Rectangle {
+                    width: qSwitchTxt.implicitWidth + Style.space(16)
+                    height: Style.space(26)
+                    radius: Style.space(6)
+                    color: qSwitchMouse.containsMouse ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.22)
+                    border.width: 1
+                    border.color: Commons.Color.accent
+
+                    PlainText {
+                      id: qSwitchTxt
+                      anchors.centerIn: parent
+                      text: "⚡ " + (root.activeLang === "no" ? "Bytt modell & prøv på nytt" : "Switch model & retry")
+                      color: qSwitchMouse.containsMouse ? Commons.Color.background : root.fg
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+
+                    MouseArea {
+                      id: qSwitchMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        root.cycleActiveModel()
+                        if (root.lastPromptSent !== "") {
+                          root.launch("user", root.lastPromptSent, root.buildPriorTranscript(), "")
+                        } else {
+                          root.launch(root.autosend || root.minimalMode ? "read" : "explain", "", "", "")
+                        }
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    width: qPickTxt.implicitWidth + Style.space(16)
+                    height: Style.space(26)
+                    radius: Style.space(6)
+                    color: qPickMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.06)
+                    border.width: 1
+                    border.color: Util.alpha(root.fg, 0.2)
+
+                    PlainText {
+                      id: qPickTxt
+                      anchors.centerIn: parent
+                      text: "⚙ " + (root.activeLang === "no" ? "Velg modell..." : "Choose model...")
+                      color: root.fg
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                    }
+
+                    MouseArea {
+                      id: qPickMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        root.modelPickerOpen = true
+                      }
+                    }
+                  }
+                }
               }
             }
 
@@ -3999,8 +4799,11 @@ Item {
                 spacing: Style.space(6)
 
                 Row {
+                  width: parent.width
                   spacing: Style.space(6)
+                  clip: true
                   PlainText {
+                    id: liveReasonTitle
                     text: "∴ Visual Reasoning"
                     color: root.colAnalysing
                     font.family: root.face
@@ -4009,6 +4812,7 @@ Item {
                   }
                   PlainText {
                     visible: root.stage === "analysing"
+                    width: Math.max(0, parent.width - liveReasonTitle.implicitWidth - Style.space(6))
                     text: root.streamStep !== "" ? ("· " + root.streamStep) : "· LIVE"
                     color: root.dim
                     font.family: root.face
@@ -4025,8 +4829,8 @@ Item {
                   readOnly: true
                   selectByMouse: true
                   color: root.fg
-                  selectionColor: Color.accent
-                  selectedTextColor: Color.background
+                  selectionColor: Commons.Color.accent
+                  selectedTextColor: Commons.Color.background
                   font.family: root.face
                   font.pixelSize: Style.font.body
                   wrapMode: TextEdit.WordWrap
@@ -4052,9 +4856,9 @@ Item {
               visible: root.answer !== ""
               height: visible ? answerCol.implicitHeight + Style.space(16) : 0
               radius: Style.space(10)
-              color: root.isTurnSelected(999999) ? Util.alpha(Color.accent, 0.09) : Util.alpha(root.fg, 0.025)
+              color: root.isTurnSelected(999999) ? Util.alpha(Commons.Color.accent, 0.09) : Util.alpha(root.fg, 0.025)
               border.width: root.isTurnSelected(999999) ? 1.5 : 0
-              border.color: Color.accent
+              border.color: Commons.Color.accent
               clip: true
 
               Column {
@@ -4065,6 +4869,10 @@ Item {
                 spacing: Style.space(4)
 
                 Item {
+                  id: ansHeaderRow
+                  readonly property bool hasHandoff: root.handoffFromLabel !== ""
+                  readonly property string handoffFullText: root.t("handoffFrom") + " " + root.handoffFromLabel
+                  readonly property bool handoffInline: hasHandoff && (ansModelLbl.implicitWidth + Style.space(6) + ansHandoffInline.implicitWidth) <= ansHeaderLeft.width
                   width: parent.width
                   height: Style.space(24)
 
@@ -4079,20 +4887,23 @@ Item {
 
                     PlainText {
                       id: ansModelLbl
-                      text: root.producerName + " " + root.modelLabel
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Math.min(implicitWidth, ansHeaderLeft.width)
+                      text: root.activeTurnModelLabel !== "" ? root.activeTurnModelLabel : (root.producerName + " " + root.modelLabel)
                       color: root.colSuccess
                       font.family: root.face
                       font.pixelSize: Style.font.caption
                       font.bold: true
+                      elide: Text.ElideRight
                     }
                     PlainText {
-                      visible: root.handoffFromLabel !== ""
-                      width: Math.max(0, ansHeaderLeft.width - ansModelLbl.implicitWidth - Style.space(6))
-                      text: "· " + root.t("handoffFrom") + " " + root.handoffFromLabel
-                      color: Color.accent
+                      id: ansHandoffInline
+                      visible: ansHeaderRow.handoffInline
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: "· " + ansHeaderRow.handoffFullText
+                      color: Commons.Color.accent
                       font.family: root.face
                       font.pixelSize: Math.max(9, Style.font.caption - 1)
-                      elide: Text.ElideRight
                     }
                   }
 
@@ -4104,19 +4915,19 @@ Item {
 
                     NavButton {
                       icon: ""
-                      label: root.isTurnSelected(999999) ? ("✓ " + root.t("selectedTurn")) : root.t("selectTurn")
-                      tip: root.t("tipCopyChat")
+                      label: root.isTurnSelected(999999) ? root.t("selectedTurn") : root.t("selectTurn")
+                      tip: root.t("tipSelectTurn")
                       active: root.isTurnSelected(999999)
-                      customColor: Color.accent
+                      customColor: Commons.Color.accent
                       onPressed: root.toggleSelectTurn(999999)
                     }
 
                     NavButton {
                       icon: ""
-                      label: root.saveStatus === "ok" ? root.t("saved") : root.t("save")
+                      label: (root.saveStatus === "ok" || root.saveStatus === "warn") ? root.t("saved") : root.t("save")
                       tip: root.t("tipSave")
-                      active: root.saveDrawerOpen || root.saveStatus === "ok"
-                      customColor: root.saveStatus === "ok" ? root.colSuccess : Color.accent
+                      active: root.saveDrawerOpen || root.saveStatus === "ok" || root.saveStatus === "warn"
+                      customColor: root.saveStatus === "ok" ? root.colSuccess : Commons.Color.accent
                       onPressed: root.openSaveDrawer()
                     }
 
@@ -4131,6 +4942,16 @@ Item {
                   }
                 }
 
+                PlainText {
+                  visible: ansHeaderRow.hasHandoff && !ansHeaderRow.handoffInline
+                  width: parent.width
+                  text: "↳ " + ansHeaderRow.handoffFullText
+                  color: Commons.Color.accent
+                  font.family: root.face
+                  font.pixelSize: Math.max(9, Style.font.caption - 1)
+                  wrapMode: Text.Wrap
+                }
+
                 // Inline Universal File Export Drawer (.txt, .md, .pdf, .html, .json, or any custom path)
                 Rectangle {
                   id: saveDrawer
@@ -4138,9 +4959,9 @@ Item {
                   width: parent.width
                   height: visible ? saveDrawerCol.implicitHeight + Style.space(14) : 0
                   radius: Style.space(8)
-                  color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.55)
+                  color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.55)
                   border.width: 1
-                  border.color: root.saveStatus === "err" ? Color.urgent : (root.saveStatus === "ok" ? root.colSuccess : root.line)
+                  border.color: root.saveStatus === "err" ? Commons.Color.urgent : (root.saveStatus === "warn" ? Commons.Color.accent : (root.saveStatus === "ok" ? root.colSuccess : root.line))
                   clip: true
 
                   Column {
@@ -4169,13 +4990,13 @@ Item {
                           radius: Style.space(5)
                           color: dirChipMouse.containsMouse ? root.surfaceHover : root.surface
                           border.width: 1
-                          border.color: root.lastSaveDir === modelData.dir ? Color.accent : root.line
+                          border.color: root.lastSaveDir === modelData.dir ? Commons.Color.accent : root.line
 
                           PlainText {
                             id: dirChipLbl
                             anchors.centerIn: parent
                             text: modelData.label
-                            color: root.lastSaveDir === modelData.dir ? Color.accent : root.fg
+                            color: root.lastSaveDir === modelData.dir ? Commons.Color.accent : root.fg
                             font.family: root.face
                             font.pixelSize: Style.font.caption
                           }
@@ -4204,15 +5025,15 @@ Item {
                           width: extChipLbl.implicitWidth + Style.space(12)
                           height: Style.space(22)
                           radius: Style.space(5)
-                          color: isCur ? Util.alpha(Color.accent, 0.2) : (extChipMouse.containsMouse ? root.surfaceHover : root.surface)
+                          color: isCur ? Util.alpha(Commons.Color.accent, 0.2) : (extChipMouse.containsMouse ? root.surfaceHover : root.surface)
                           border.width: 1
-                          border.color: isCur ? Color.accent : root.line
+                          border.color: isCur ? Commons.Color.accent : root.line
 
                           PlainText {
                             id: extChipLbl
                             anchors.centerIn: parent
                             text: modelData
-                            color: isCur ? Color.accent : root.fg
+                            color: isCur ? Commons.Color.accent : root.fg
                             font.family: root.face
                             font.pixelSize: Style.font.caption
                             font.bold: isCur
@@ -4238,7 +5059,7 @@ Item {
                         radius: Style.space(6)
                         color: savePathInput.activeFocus ? Util.alpha(root.fg, 0.08) : root.surface
                         border.width: 1
-                        border.color: savePathInput.activeFocus ? Color.accent : root.line
+                        border.color: savePathInput.activeFocus ? Commons.Color.accent : root.line
 
                         PlainText {
                           anchors.left: parent.left
@@ -4277,13 +5098,13 @@ Item {
                         width: saveConfirmLbl.implicitWidth + Style.space(16)
                         height: Style.space(28)
                         radius: Style.space(6)
-                        color: saveConfirmMouse.containsMouse ? Qt.lighter(Color.accent, 1.12) : Color.accent
+                        color: saveConfirmMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.12) : Commons.Color.accent
 
                         PlainText {
                           id: saveConfirmLbl
                           anchors.centerIn: parent
                           text: root.t("save") + " ↵"
-                          color: Color.background
+                          color: Commons.Color.background
                           font.family: root.face
                           font.pixelSize: Style.font.caption
                           font.bold: true
@@ -4303,10 +5124,11 @@ Item {
                       visible: root.saveStatusMsg !== ""
                       width: parent.width
                       text: (root.saveStatus === "ok" ? "✓ " : "⚠ ") + root.saveStatusMsg
-                      color: root.saveStatus === "ok" ? root.colSuccess : Color.urgent
+                      color: root.saveStatus === "ok" ? root.colSuccess : (root.saveStatus === "warn" ? Commons.Color.accent : Commons.Color.urgent)
                       font.family: root.face
                       font.pixelSize: Style.font.caption
-                      elide: Text.ElideMiddle
+                      wrapMode: root.saveStatus === "warn" ? Text.Wrap : Text.NoWrap
+                      elide: root.saveStatus === "warn" ? Text.ElideNone : Text.ElideMiddle
                     }
                   }
                 }
@@ -4336,8 +5158,8 @@ Item {
                         readOnly: true
                         selectByMouse: true
                         color: root.bodyText
-                        selectionColor: Color.accent
-                        selectedTextColor: Color.background
+                        selectionColor: Commons.Color.accent
+                        selectedTextColor: Commons.Color.background
                         font.family: root.face
                         font.pixelSize: Style.font.body
                         wrapMode: TextEdit.WordWrap
@@ -4351,7 +5173,7 @@ Item {
                         width: parent.width
                         implicitHeight: codeCol.implicitHeight + Style.space(14)
                         radius: Style.space(8)
-                        color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.72)
+                        color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.72)
                         border.width: 1
                         border.color: root.line
                         clip: true
@@ -4416,8 +5238,8 @@ Item {
                             readOnly: true
                             selectByMouse: true
                             color: root.fg
-                            selectionColor: Color.accent
-                            selectedTextColor: Color.background
+                            selectionColor: Commons.Color.accent
+                            selectedTextColor: Commons.Color.background
                             font.family: root.face
                             font.pixelSize: Style.font.body
                             wrapMode: TextEdit.WordWrap
@@ -4438,18 +5260,23 @@ Item {
               width: parent.width
               height: visible ? Style.space(32) : 0
               radius: Style.space(8)
-              color: recMouse.containsMouse ? Util.alpha(Color.accent, 0.2) : Util.alpha(Color.accent, 0.11)
+              color: recMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.2) : Util.alpha(Commons.Color.accent, 0.11)
               border.width: 1
-              border.color: Util.alpha(Color.accent, 0.55)
+              border.color: Util.alpha(Commons.Color.accent, 0.55)
               Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 
               Row {
+                id: recLeftRow
                 anchors.left: parent.left
                 anchors.leftMargin: Style.space(12)
+                anchors.right: recDismissBtn.left
+                anchors.rightMargin: Style.space(8)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(6)
+                clip: true
 
                 PlainText {
+                  id: recSparkle
                   text: "✦"
                   color: root.colAnalysing
                   font.family: root.face
@@ -4457,20 +5284,23 @@ Item {
                   font.bold: true
                 }
                 PlainText {
+                  width: Math.max(0, recLeftRow.width - recSparkle.implicitWidth - Style.space(6))
                   text: root.recommendedCategoryLabel() + " — " + root.t("recSwitchTo") + " " + (root.recommendedModelIdx >= 0 ? (root.modelChoices[root.recommendedModelIdx].vendor + " " + root.modelChoices[root.recommendedModelIdx].label) : "")
                   color: root.strongText
                   font.family: root.face
                   font.pixelSize: Style.font.caption
                   font.bold: true
+                  elide: Text.ElideRight
                 }
               }
 
               PlainText {
+                id: recDismissBtn
                 anchors.right: parent.right
                 anchors.rightMargin: Style.space(10)
                 anchors.verticalCenter: parent.verticalCenter
                 text: "×"
-                color: recDismissMouse.containsMouse ? Color.urgent : root.dim
+                color: recDismissMouse.containsMouse ? Commons.Color.urgent : root.dim
                 font.family: root.face
                 font.pixelSize: Style.font.body
                 font.bold: true
@@ -4528,7 +5358,7 @@ Item {
             radius: Style.space(10)
             color: draftInput.activeFocus ? Util.alpha(root.fg, 0.06) : Util.alpha(root.fg, 0.03)
             border.width: draftInput.activeFocus ? 1.2 : 1
-            border.color: draftInput.activeFocus ? Color.accent : Util.alpha(root.line, 0.4)
+            border.color: draftInput.activeFocus ? Commons.Color.accent : Util.alpha(root.line, 0.4)
 
             PlainText {
               id: promptIcon
@@ -4536,7 +5366,7 @@ Item {
               anchors.leftMargin: Style.space(14)
               anchors.verticalCenter: parent.verticalCenter
               text: "❯"
-              color: draftInput.activeFocus ? Color.accent : root.dim
+              color: draftInput.activeFocus ? Commons.Color.accent : root.dim
               font.family: root.face
               font.pixelSize: Style.font.body
               font.bold: true
@@ -4637,10 +5467,10 @@ Item {
                 radius: Style.space(6)
                 color: inChatCapMouse.containsMouse
                   ? root.surfaceHover
-                  : (root.pendingNewShot ? Util.alpha(Color.accent, 0.14) : Util.alpha(root.fg, 0.025))
+                  : (root.pendingNewShot ? Util.alpha(Commons.Color.accent, 0.14) : Util.alpha(root.fg, 0.025))
                 border.width: 1
                 border.color: inChatCapMouse.containsMouse || root.pendingNewShot
-                  ? Color.accent
+                  ? Commons.Color.accent
                   : Util.alpha(root.fg, 0.08)
 
                 Behavior on color { ColorAnimation { duration: Style.duration(120) } }
@@ -4650,8 +5480,8 @@ Item {
                   anchors.centerIn: parent
                   width: Style.space(15)
                   height: Style.space(15)
-                  color: inChatCapMouse.containsMouse || root.pendingNewShot ? Color.accent : root.fg
-                  accentColor: Color.accent
+                  color: inChatCapMouse.containsMouse || root.pendingNewShot ? Commons.Color.accent : root.fg
+                  accentColor: Commons.Color.accent
                   active: inChatCapMouse.containsMouse || root.pendingNewShot
                 }
 
@@ -4681,20 +5511,20 @@ Item {
 
               Rectangle {
                 id: sendBtn
-                readonly property bool canSend: (root.draft.replace(/^\s+|\s+$/g, "").length > 0 || root.pendingNewShot) && root.imagePath !== "" && !cropProc.running
+                readonly property bool canSend: (root.draft.replace(/^\s+|\s+$/g, "").length > 0 || root.pendingNewShot || root.pendingEditedShot || root.marks.length > 0 || root.cropNorm !== null) && root.imagePath !== "" && !cropProc.running
                 width: sendLbl.implicitWidth + Style.space(12)
                 height: Style.space(24)
                 anchors.verticalCenter: parent.verticalCenter
                 radius: Style.space(6)
-                color: canSend ? (sendMouse.containsMouse ? Qt.lighter(Color.accent, 1.15) : Color.accent) : Util.alpha(root.fg, 0.025)
+                color: canSend ? (sendMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.15) : Commons.Color.accent) : Util.alpha(root.fg, 0.025)
                 border.width: 1
-                border.color: canSend ? Color.accent : Util.alpha(root.fg, 0.08)
+                border.color: canSend ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
 
                 PlainText {
                   id: sendLbl
                   anchors.centerIn: parent
                   text: root.t("send")
-                  color: parent.canSend ? Color.background : root.dim
+                  color: parent.canSend ? Commons.Color.background : root.dim
                   font.family: root.face
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -4735,20 +5565,23 @@ Item {
                   required property string modelData
                   readonly property bool isSelected: root.draft === modelData
 
-                  width: aiChipLbl.implicitWidth + Style.space(10)
+                  width: Math.min(chipsFlow.width, aiChipLbl.implicitWidth + Style.space(10))
                   height: Style.space(24)
                   radius: Style.space(6)
-                  color: isSelected ? Util.alpha(Color.accent, 0.14) : (aiChipMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
+                  color: isSelected ? Util.alpha(Commons.Color.accent, 0.14) : (aiChipMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
                   border.width: 1
-                  border.color: isSelected ? Util.alpha(Color.accent, 0.65) : (aiChipMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08))
+                  border.color: isSelected ? Util.alpha(Commons.Color.accent, 0.65) : (aiChipMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08))
+                  clip: true
 
                   PlainText {
                     id: aiChipLbl
                     anchors.centerIn: parent
+                    width: Math.min(implicitWidth, Math.max(0, chipsFlow.width - Style.space(10)))
                     text: modelData
                     color: aiChipMouse.containsMouse || isSelected ? root.fg : Util.alpha(root.dim, 0.85)
                     font.family: root.face
                     font.pixelSize: Style.font.caption
+                    elide: Text.ElideRight
                   }
 
                   MouseArea {
@@ -4795,7 +5628,7 @@ Item {
 
                     PlainText {
                       text: "×"
-                      color: delMouse.containsMouse ? Color.urgent : Util.alpha(root.dim, 0.65)
+                      color: delMouse.containsMouse ? Commons.Color.urgent : Util.alpha(root.dim, 0.65)
                       font.family: root.face
                       font.pixelSize: Style.font.caption
                       font.bold: true
@@ -4850,11 +5683,11 @@ Item {
                 radius: Style.space(6)
                 color: cliIconMouse.containsMouse
                   ? root.surfaceHover
-                  : (root.systemDebug ? Util.alpha(Color.urgent, 0.14) : Util.alpha(root.fg, 0.025))
+                  : (root.systemDebug ? Util.alpha(Commons.Color.urgent, 0.14) : Util.alpha(root.fg, 0.025))
                 border.width: 1
                 border.color: cliIconMouse.containsMouse
-                  ? (root.systemDebug ? Color.urgent : Color.accent)
-                  : (root.systemDebug ? Util.alpha(Color.urgent, 0.65) : Util.alpha(root.fg, 0.08))
+                  ? (root.systemDebug ? Commons.Color.urgent : Commons.Color.accent)
+                  : (root.systemDebug ? Util.alpha(Commons.Color.urgent, 0.65) : Util.alpha(root.fg, 0.08))
 
                 Behavior on color { ColorAnimation { duration: Style.duration(120) } }
                 Behavior on border.color { ColorAnimation { duration: Style.duration(120) } }
@@ -4865,8 +5698,8 @@ Item {
                   width: Style.space(15)
                   height: Style.space(13)
                   property color strokeColor: root.systemDebug
-                    ? Color.urgent
-                    : (cliIconMouse.containsMouse ? Color.accent : root.fg)
+                    ? Commons.Color.urgent
+                    : (cliIconMouse.containsMouse ? Commons.Color.accent : root.fg)
                   onStrokeColorChanged: requestPaint()
                   onWidthChanged: requestPaint()
                   onHeightChanged: requestPaint()
@@ -4931,7 +5764,7 @@ Item {
                       : root.t("copyChat"))
                 tip: root.t("tipCopyChat")
                 active: root.copiedChatFeedback || root.selectedTurns.length > 0
-                customColor: root.copiedChatFeedback ? root.colSuccess : Color.accent
+                customColor: root.copiedChatFeedback ? root.colSuccess : Commons.Color.accent
                 onPressed: root.copyFullChat()
               }
 
@@ -4940,7 +5773,7 @@ Item {
                 label: root.t("historyBtn") + (root.sessionHistory.length > 0 ? (" · " + root.sessionHistory.length) : "")
                 tip: root.t("tipHistory")
                 active: root.historyDrawerOpen
-                customColor: Color.accent
+                customColor: Commons.Color.accent
                 onPressed: {
                   root.historyDrawerOpen = !root.historyDrawerOpen
                   root.modelPickerOpen = false
@@ -4959,9 +5792,9 @@ Item {
           implicitWidth: Math.min(mainCard.width - Style.space(20), tooltipLabel.implicitWidth + Style.space(18))
           implicitHeight: tooltipLabel.implicitHeight + Style.space(10)
           radius: Style.space(7)
-          color: Util.alpha(Color.tooltip.background, 0.97)
+          color: Util.alpha(Commons.Color.tooltip.background, 0.97)
           border.width: 1
-          border.color: Color.tooltip.border
+          border.color: Commons.Color.tooltip.border
           visible: opacity > 0.01
           opacity: root.tooltipShown && root.hoverTip !== "" ? 1 : 0
           Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
@@ -4971,7 +5804,7 @@ Item {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, mainCard.width - Style.space(38))
             text: root.hoverTip
-            color: Color.tooltip.text
+            color: Commons.Color.tooltip.text
             font.family: root.face
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
@@ -5015,7 +5848,7 @@ Item {
         radius: root.radius
         color: Util.alpha(root.bg, 0.97)
         border.width: 1.5
-        border.color: root.stealthPopupError ? Color.urgent : root.colSuccess
+        border.color: root.stealthPopupError ? Commons.Color.urgent : root.colSuccess
         clip: true
 
         // Top header: checkmark + logo + model + X close button
@@ -5039,13 +5872,13 @@ Item {
               height: Style.space(20)
               radius: width / 2
               anchors.verticalCenter: parent.verticalCenter
-              color: Util.alpha(root.stealthPopupError ? Color.urgent : root.colSuccess, 0.2)
+              color: Util.alpha(root.stealthPopupError ? Commons.Color.urgent : root.colSuccess, 0.2)
               border.width: 1
-              border.color: root.stealthPopupError ? Color.urgent : root.colSuccess
+              border.color: root.stealthPopupError ? Commons.Color.urgent : root.colSuccess
               PlainText {
                 anchors.centerIn: parent
                 text: root.stealthPopupError ? "!" : "✓"
-                color: root.stealthPopupError ? Color.urgent : root.colSuccess
+                color: root.stealthPopupError ? Commons.Color.urgent : root.colSuccess
                 font.family: root.face
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -5057,7 +5890,7 @@ Item {
               height: Style.space(18)
               anchors.verticalCenter: parent.verticalCenter
               color: root.fg
-              accentColor: Color.accent
+              accentColor: Commons.Color.accent
               readyColor: root.colSuccess
               active: true
             }
@@ -5068,7 +5901,7 @@ Item {
 
               PlainText {
                 text: "A"
-                color: Color.accent
+                color: Commons.Color.accent
                 font.family: root.face
                 font.pixelSize: Style.font.body
                 font.bold: true
@@ -5098,14 +5931,14 @@ Item {
             width: Style.space(24)
             height: Style.space(24)
             radius: Style.space(6)
-            color: stealthCloseMouse.containsMouse ? Util.alpha(Color.urgent, 0.22) : root.surface
+            color: stealthCloseMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.22) : root.surface
             border.width: 1
-            border.color: stealthCloseMouse.containsMouse ? Color.urgent : root.line
+            border.color: stealthCloseMouse.containsMouse ? Commons.Color.urgent : root.line
 
             PlainText {
               anchors.centerIn: parent
               text: "✕"
-              color: stealthCloseMouse.containsMouse ? Color.urgent : root.fg
+              color: stealthCloseMouse.containsMouse ? Commons.Color.urgent : root.fg
               font.family: root.face
               font.pixelSize: Style.font.caption
               font.bold: true
@@ -5146,8 +5979,8 @@ Item {
             readOnly: true
             selectByMouse: true
             color: root.bodyText
-            selectionColor: Color.accent
-            selectedTextColor: Color.background
+            selectionColor: Commons.Color.accent
+            selectedTextColor: Commons.Color.background
             font.family: root.face
             font.pixelSize: Style.font.body
             wrapMode: TextEdit.WordWrap
@@ -5168,12 +6001,12 @@ Item {
             width: parent.width - stealthCopyBtn.width - Style.space(8)
             height: parent.height
             radius: Style.space(7)
-            color: stealthOpenMouse.containsMouse ? Qt.lighter(Color.accent, 1.1) : Color.accent
+            color: stealthOpenMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.1) : Commons.Color.accent
 
             PlainText {
               anchors.centerIn: parent
               text: "◫  " + root.t("openMainHud")
-              color: Color.background
+              color: Commons.Color.background
               font.family: root.face
               font.pixelSize: Style.font.caption
               font.bold: true

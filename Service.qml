@@ -1,5 +1,5 @@
 import QtQuick
-import qs.Commons
+import qs.Commons as Commons
 
 // Shared in-memory state hub between Aeye's floating HUD (Panel.qml) and its
 // top-bar icon + settings popout (BarWidget.qml).
@@ -22,10 +22,11 @@ QtObject {
   property string modelLabel: "Flash"
   property string visionWhy: ""
   property string statusTip: "Aeye"
+  property string producerKind: "gemini"
 
   // Live theme semantic colors derived from Omarchy's active theme
-  property color colAnalysing: Color.accent
-  property color colSuccess: Color.accent
+  property color colAnalysing: Commons.Color.accent
+  property color colSuccess: Commons.Color.accent
 
   // Shared configuration & provider auth status (synced from Panel.qml)
   property string provider: "agy"

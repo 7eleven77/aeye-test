@@ -154,14 +154,29 @@ def parse_blocks(md_text: str) -> list[dict]:
     return blocks
 
 
-def sanitize_pdf_text(text: str) -> bytes:
+def normalize_pdf_text(text: str) -> str:
     out = text
     for src, dst in UNICODE_REPLACEMENTS.items():
         if src in out:
             out = out.replace(src, dst)
     # Remove any remaining control chars except newline
-    out = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", out)
-    raw = out.encode("cp1252", errors="replace")
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", out)
+
+
+def has_pdf_encoding_loss(payload: dict) -> bool:
+    for key in ("model", "timestamp", "prompt", "reasoning", "answer"):
+        val = str(payload.get(key) or "")
+        if not val:
+            continue
+        try:
+            normalize_pdf_text(val).encode("cp1252", errors="strict")
+        except UnicodeEncodeError:
+            return True
+    return False
+
+
+def sanitize_pdf_text(text: str) -> bytes:
+    raw = normalize_pdf_text(text).encode("cp1252", errors="replace")
     # Escape PDF literal string delimiters
     escaped = bytearray()
     for b in raw:
@@ -520,18 +535,35 @@ def main() -> int:
     try:
         target = resolve_target_path(raw_dest)
         ext = target.suffix.lower()
+        warn_msg = ""
         if ext == ".pdf":
             data = render_pdf(payload)
+            atomic_write(target, data)
+            if has_pdf_encoding_loss(payload):
+                html_target = target.with_suffix(".html")
+                if html_target.exists():
+                    html_target = target.with_name(f"{target.stem}-utf8.html")
+                    suffix_n = 2
+                    while html_target.exists():
+                        html_target = target.with_name(f"{target.stem}-utf8-{suffix_n}.html")
+                        suffix_n += 1
+                atomic_write(html_target, render_html(payload).encode("utf-8"))
+                warn_msg = f"PDF replaced non-Latin chars; full UTF-8 HTML copy saved to {html_target}"
         elif ext in (".html", ".htm"):
             data = render_html(payload).encode("utf-8")
+            atomic_write(target, data)
         elif ext in (".md", ".markdown"):
             data = render_markdown(payload).encode("utf-8")
+            atomic_write(target, data)
         elif ext == ".json":
             data = (json.dumps(payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            atomic_write(target, data)
         else:
             data = render_plain(payload).encode("utf-8")
-        atomic_write(target, data)
+            atomic_write(target, data)
         print(f"OK\t{target}")
+        if warn_msg:
+            print(f"WARN\t{warn_msg}")
     except Exception as exc:
         msg = str(exc).replace("\n", " ").strip() or "Export failed"
         print(f"ERR\t{msg}")
