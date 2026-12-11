@@ -1038,7 +1038,7 @@ else
   fail "aeye list-screenshots unexpected output ($shots_list)"
 fi
 
-shots_limited="$(AEYE_SCREENSHOT_DIR="$aeye_shots_test_dir" "$ROOT/bin/aeye" list-screenshots 1)"
+shots_limited="$(AEYE_SCREENSHOT_DIR="$aeye_shots_test_dir" "$ROOT/bin/aeye" list-screenshots 0001)"
 if printf '%s' "$shots_limited" | jq -e 'length == 1 and .[0].name == "aeye-newer.png"' >/dev/null 2>&1; then
   ok "aeye list-screenshots respects limit parameter"
 else
@@ -1052,6 +1052,9 @@ for cmd in bash mktemp mkdir rm cp mv chmod find dirname basename date sleep hea
   cmd_path="$(command -v "$cmd" 2>/dev/null || true)"
   [[ -n $cmd_path ]] && ln -sf "$cmd_path" "$cap_fakebin/$cmd"
 done
+rm "$cap_fakebin/date"
+printf '#!/bin/bash\nprintf "2026-01-01_00-00-00\\n"\n' >"$cap_fakebin/date"
+chmod +x "$cap_fakebin/date"
 printf '#!/usr/bin/env bash\ncat >/dev/null\n' >"$cap_fakebin/wl-copy"
 cat >"$cap_fakebin/omasnap" <<'EOF'
 #!/usr/bin/env bash
@@ -1060,15 +1063,32 @@ EOF
 chmod +x "$cap_fakebin/wl-copy" "$cap_fakebin/omasnap"
 
 cap_dest="$tmp_dir/cap_aeye_folder"
-cap_out1="$(PATH="$cap_fakebin" AEYE_SCREENSHOT_DIR="$cap_dest" XDG_RUNTIME_DIR="$tmp_dir/rt_cap1" "$ROOT/bin/aeye" capture-path 2>&1 || true)"
-cap_out2="$(PATH="$cap_fakebin" AEYE_SCREENSHOT_DIR="$cap_dest" XDG_RUNTIME_DIR="$tmp_dir/rt_cap1" "$ROOT/bin/aeye" capture-path 2>&1 || true)"
-cap_p1="${cap_out1#OK	}"
-cap_p2="${cap_out2#OK	}"
-if [[ $cap_out1 == OK$'\t'"$cap_dest"/aeye-*.png && $cap_out2 == OK$'\t'"$cap_dest"/aeye-*.png \
-   && -f $cap_p1 && -f $cap_p2 && $cap_p1 != "$cap_p2" ]]; then
-  ok "aeye capture-path saves uniquely into dedicated Aeye screenshots folder"
+cap_pids=()
+for n in {1..8}; do
+  PATH="$cap_fakebin" AEYE_SCREENSHOT_DIR="$cap_dest" XDG_RUNTIME_DIR="$tmp_dir/rt_cap1" \
+    "$ROOT/bin/aeye" capture-path >"$tmp_dir/capture-$n.out" 2>&1 &
+  cap_pids+=("$!")
+done
+for pid in "${cap_pids[@]}"; do wait "$pid"; done
+if python3 -B - "$tmp_dir" "$cap_dest" <<'PYTEST'
+from pathlib import Path
+import sys
+
+output_dir, gallery = map(Path, sys.argv[1:])
+paths = []
+for output in sorted(output_dir.glob("capture-*.out")):
+    status, path = output.read_text().rstrip("\n").split("\t", 1)
+    path = Path(path)
+    assert status == "OK" and path.parent == gallery
+    assert path.name.startswith("aeye-2026-01-01_00-00-00")
+    assert path.read_bytes() == b"\x89PNG\r\n\x1a\nCAP_BYTES"
+    paths.append(path)
+assert len(set(paths)) == len(paths) == 8, paths
+PYTEST
+then
+  ok "concurrent capture-path calls keep all same-second screenshots"
 else
-  fail "aeye capture-path dedicated folder save failed (out1='$cap_out1', out2='$cap_out2')"
+  fail "concurrent capture-path calls lost screenshots or returned incorrect paths"
 fi
 
 cat >"$cap_fakebin/omasnap" <<'EOF'
@@ -1082,6 +1102,18 @@ if [[ $cap_cancel == "CANCEL" && ! -d $cap_cancel_dir ]]; then
   ok "aeye capture-path cancel emits CANCEL without creating stray files in Aeye folder"
 else
   fail "aeye capture-path cancel unexpected (out='$cap_cancel')"
+fi
+
+# A saved conversation can still point at the first crop after a second crop.
+if command -v magick >/dev/null 2>&1; then
+  first_crop="$(XDG_RUNTIME_DIR="$tmp_dir/crop-runtime" "$ROOT/bin/aeye" crop "$tmp_dir/test.png" '50x40+0+0')"
+  second_crop="$(XDG_RUNTIME_DIR="$tmp_dir/crop-runtime" "$ROOT/bin/aeye" crop "$tmp_dir/test.png" '30x20+4+4')"
+  if [[ $first_crop == OK$'\t'* && $second_crop == OK$'\t'* && $first_crop != "$second_crop" \
+     && -s ${first_crop#*$'\t'} && -s ${second_crop#*$'\t'} ]]; then
+    ok "a new crop preserves earlier images referenced by chat history"
+  else
+    fail "crop removed a screenshot still referenced by chat history"
+  fi
 fi
 
 # 19c-19h. Static QML & Service contract guards for all requested UX changes
@@ -1173,8 +1205,11 @@ EOF
 cat > "$TERM_BIN/hyprctl" <<EOF
 #!/usr/bin/env bash
 if [[ \$1 == "clients" && \$2 == "-j" ]]; then
-  if [[ -f "$TERM_STATE/spawned" ]]; then
-    echo '[{"address":"0x111","class":"kitty"},{"address":"0x222","class":"org.omarchy.agent"}]'
+  if [[ -f "$TERM_STATE/polled" ]]; then
+    echo '[{"address":"0x111","class":"kitty"},{"address":"0x333","class":"other-agent"},{"address":"0x222","class":"org.omarchy.agent"}]'
+  elif [[ -f "$TERM_STATE/spawned" ]]; then
+    touch "$TERM_STATE/polled"
+    echo '[{"address":"0x111","class":"kitty"},{"address":"0x333","class":"other-agent"}]'
   else
     echo '[{"address":"0x111","class":"kitty"}]'
   fi

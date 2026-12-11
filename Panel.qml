@@ -637,6 +637,13 @@ Item {
     return false
   }
 
+  function blockHiddenActiveProvider() {
+    var vendor = vendorMeta(inferVendorForModel(model, provider)).vendorKey
+    if (!isProviderHidden(vendor)) return false
+    errorText = t("noVisibleModels")
+    return true
+  }
+
   function providerDisplayLabel(vendorKey) {
     var vk = String(vendorKey || "").toLowerCase()
     if (vk === "gemini") return "Gemini"
@@ -1749,7 +1756,7 @@ Item {
   function runExportFile() {
     var dest = String(savePathText || "").replace(/^\s+|\s+$/g, "")
     var exportBody = saveTargetText !== "" ? saveTargetText : answer
-    if (dest.length === 0 || !exportBody) return
+    if (dest.length === 0 || !exportBody || exportProc.running) return
     var slash = dest.lastIndexOf("/")
     if (slash > 0) {
       var dir = dest.substring(0, slash)
@@ -1758,21 +1765,35 @@ Item {
         saveConfig("lastSaveDir", dir, "string")
       }
     }
+    var pastTurn = saveTargetTurn >= 0 && saveTargetTurn < chatHistory.length
+      ? chatHistory[saveTargetTurn] : null
+    var exportPrompt = lastPromptSent || ""
+    if (pastTurn) {
+      exportPrompt = ""
+      for (var i = saveTargetTurn - 1; i >= 0; i--) {
+        if (chatHistory[i].role === "user") {
+          exportPrompt = chatHistory[i].text || ""
+          break
+        }
+      }
+    }
     var payload = JSON.stringify({
-      model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
-      prompt: lastPromptSent || "",
-      reasoning: showReason && saveTargetText === "" ? (reasoning || "") : "",
+      model: pastTurn ? (pastTurn.model || "") : (activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel)),
+      prompt: exportPrompt,
+      reasoning: showReason && !pastTurn ? (reasoning || "") : "",
       answer: exportBody,
-      sysdebug: systemDebug
+      sysdebug: !pastTurn && systemDebug
     })
     saveStatus = ""
     saveStatusMsg = ""
-    if (exportProc.running) exportProc.running = false
+    exportProc.targetTurn = saveTargetTurn
+    exportProc.targetGeneration = generation
     exportProc.command = [binPath(), "export-file", dest, payload]
     exportProc.running = true
   }
 
   function onExportLine(line) {
+    if (!saveDrawerOpen || saveTargetTurn !== exportProc.targetTurn || generation !== exportProc.targetGeneration) return
     var s = String(line || "").replace(/\r?\n$/, "")
     var home = String(Quickshell.env("HOME") || "").replace(/\/+$/, "")
     if (s.indexOf("OK\t") === 0) {
@@ -2012,7 +2033,7 @@ Item {
   }
 
   function runCaptureInChat() {
-    if (inChatCaptureProc.running || capturingInChat) return
+    if (inChatCaptureProc.running || capturingInChat || inflight !== "") return
     clearHover()
     capturingInChat = true
     windowOpen = false
@@ -2347,6 +2368,7 @@ Item {
     focusPrimed = false
     dragging = false
     windowOpen = false
+    cancelInflightCrop()
     cancelInflightEdit()
     clearHover()
     if (!silentRun && !backgroundRun) {
@@ -2503,7 +2525,7 @@ Item {
   function launch(mode, follow, prior, imageOverride) {
     if (cropProc.running || cropNorm !== null) return
     var image = imageOverride || imagePath
-    if (!image) return
+    if (!image || blockHiddenActiveProvider()) return
     generation += 1
     var gen = generation
     inflight = mode
@@ -2607,7 +2629,7 @@ Item {
     if (question.length > 0 && sticky.length > 0 && question.toLowerCase() !== sticky.toLowerCase() && question.toLowerCase().indexOf(sticky.toLowerCase()) !== 0) {
       question = sticky + "\n" + question
     }
-    if (question.length === 0 || !imagePath) return
+    if (question.length === 0 || !imagePath || blockHiddenActiveProvider()) return
     // If a crop is currently running, queue send until the cropped file is ready
     if (cropProc.running) {
       pendingSendAfterCrop = true
@@ -2953,8 +2975,8 @@ Item {
       } catch (e) {}
     }
     if (given.length > 0 && given === lastComposedPath && (Date.now() - lastComposedMs) < 1500 && imagePath === given) {
-      if (forceWindow || !windowOpen) showWindow()
-      return
+      if (forceWindow) showWindow()
+      return "ok"
     }
     if (imagePath !== "" && (answer !== "" || chatHistory.length > 0)) {
       saveCurrentSession()
@@ -3028,6 +3050,7 @@ Item {
         startInitialAnalyze("")
       }
     }
+    return "ok"
   }
 
   function open(payloadJson) {
@@ -3288,6 +3311,8 @@ Item {
 
   Process {
     id: exportProc
+    property int targetTurn: -2
+    property int targetGeneration: -1
     stdout: SplitParser { onRead: function(line) { root.onExportLine(line) } }
   }
 
@@ -3306,8 +3331,13 @@ Item {
         var doRead = root.pendingAutoReadAfterCrop
         root.pendingSendAfterCrop = false
         root.pendingAutoReadAfterCrop = false
-        if (doSend) Qt.callLater(root.sendDraft)
-        else if (doRead) Qt.callLater(function() { root.startInitialAnalyze("") })
+        var croppedPath = root.imagePath
+        var cropGeneration = root.generation
+        if (doSend || doRead) Qt.callLater(function() {
+          if (!root.windowOpen || root.generation !== cropGeneration || root.imagePath !== croppedPath) return
+          if (doSend) root.sendDraft()
+          else root.startInitialAnalyze("")
+        })
       } else {
         root.pendingSendAfterCrop = false
         root.pendingAutoReadAfterCrop = false
@@ -6472,6 +6502,7 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    enabled: !exportProc.running
                     onClicked: root.runExportFile()
                   }
                 }

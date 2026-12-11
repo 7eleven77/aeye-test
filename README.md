@@ -1,154 +1,107 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="wordmark-dark.svg?v=4" />
-    <source media="(prefers-color-scheme: light)" srcset="wordmark-light.svg?v=4" />
-    <img src="wordmark-dark.svg?v=4" width="180" alt="Aeye" />
-  </picture>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="wordmark-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="wordmark-light.svg">
+  <img src="wordmark-dark.svg" width="230" alt="Aeye">
+</picture>
 
-<p align="center">
-  An <em>A</em>eye screenshotter for <a href="https://omarchy.org">Omarchy</a>.<br />
-  Snap anything on screen, point, and ask.
-</p>
+# Screenshot. Point. Ask.
 
-<p align="center">
-  <img src="docs/media/hero.png" width="720" alt="Aeye running natively in Omarchy" />
-</p>
+Aeye is an AI screenshot tool built into [Omarchy](https://omarchy.org). Capture a region, draw an arrow to the part you mean, and ask about it from a chat panel in Hyprland. You can use a supported CLI, a provider API key, or a local vision endpoint.
 
-- **Paid CLI, API, or Local** — Uses your existing Omarchy AI-agent subscriptions (`agy`, `claude`, `grok`, `codex`, `qwen`, `opencode`), your own API keys, or any local vision endpoint.
-- **Customize with `aeye.md`** — Link one Markdown file to set your own rules, tone, and output format.
-- **Built for instant work:**
-  - **Color palettes** — Snap any site or app to extract exact hex palettes, tokens, or CSS.
-  - **Instant image prompts** — Point at any visual reference and get a ready-to-paste prompt.
-  - **Instant facts** — Highlight anything on screen (charts, photos, UI, errors) for a direct answer.
-  - **Instant image-generator & code workflows** — Iterate on references, generate prompts/variations, or hand screen bugs straight to your CLI agent.
-- **Fast & native** — Draw arrows or crop inline, edit in Omasnap before or after asking, float or tile in Hyprland, and close with `Esc` or `Super+Q`.
+[Install](#install) · [Quick start](#quick-start) · [Choose a model](#model-setup) · [Data and privacy](#data-and-privacy) · [Development](#development)
+
+<img src="docs/media/hero.png" width="920" alt="Aeye screenshot and chat panel running in Omarchy">
 
 ## Install
+
+### Marketplace release
+
+Run this on Omarchy, or install Aeye from the Marketplace. The [release repository](https://github.com/7eleven77/Aeye) is the source for Marketplace updates.
 
 ```sh
 omarchy plugin add https://github.com/7eleven77/Aeye.git --enable
 ```
 
-Right-click the eye icon in your bar to capture. Left-click to open settings.
+### Test build
 
-Update anytime:
+This repository contains the test build. It shares the Marketplace plugin ID, settings and shortcuts, so use one build at a time. If you already have Aeye installed, remove the plugin before switching. The remove command below leaves the Aeye settings files in place.
 
 ```sh
-omarchy plugin update io.github.7eleven77.aeye
+omarchy plugin remove io.github.7eleven77.aeye
+omarchy plugin add https://github.com/7eleven77/aeye-test.git --enable
 ```
 
-Optional global shortcut in `~/.config/hypr/bindings.lua`:
+Update the installed build with `omarchy plugin update io.github.7eleven77.aeye`. To return to the Marketplace release, remove the test build and run the Marketplace install command above.
+
+## Quick start
+
+1. **Left-click the eye** in the top bar to open the Control Hub and select a model.
+2. **Right-click the eye** and drag to capture a region. Zoom in, point with an arrow or box, or crop to the area you want to share.
+3. **Ask a question.** Try “What is causing this error?” or “Give me the hex colors in this section.” Use **Tab** to complete a visible suggestion when one is available.
+
+| When you want to… | Use… |
+| --- | --- |
+| Blur or pixelate part of a capture | **Edit** opens Omasnap before or after a reply. |
+| Compare another screenshot in the same chat | The **eye** beside the message field attaches a new capture. |
+| Reopen a saved capture or conversation | The **folder** opens recent captures. **History** reopens conversations. |
+| Reuse a question or instruction | Save it in **Prompts** and pin it as the sticky prompt. It applies to new analysis and follow-up questions until cleared. |
+| Keep the chat beside another window | The placement menu offers **Tile L**, **Tile R**, and floating placements. |
+| Take an answer with you | Click the answer to reveal **Copy** and **Save**. Export to Markdown, PDF, plain text, HTML, or JSON. Use **`>_`** to hand the conversation to `omarchy-agent`. |
+| Close the panel | Press **Esc**. |
+
+<details>
+<summary>Bind a global capture shortcut</summary>
+
+Add this line to `~/.config/hypr/bindings.lua` on Omarchy:
 
 ```lua
 o.bind("SUPER + SHIFT + PRINT", "Aeye", os.getenv("HOME") .. "/.config/omarchy/plugins/io.github.7eleven77.aeye/bin/aeye capture")
 ```
 
----
+</details>
 
-## Go deeper
+## Model setup
+
+Open the Control Hub and choose **CLI** or **API** for the provider or model you want to use. Aeye detects supported installed CLIs. API mode uses the provider's key. Supported models and authentication options vary by provider.
+
+| Provider | CLI | API or endpoint |
+| --- | --- | --- |
+| Gemini | `agy` | `GEMINI_API_KEY` |
+| Claude | `agy`, `claude` | `ANTHROPIC_API_KEY` |
+| Grok | `grok` | `XAI_API_KEY` |
+| OpenAI | `codex` | `OPENAI_API_KEY` |
+| Qwen | `qwen` | `DASHSCOPE_API_KEY` |
+| OpenCode | `opencode` | Configured in OpenCode |
+| Local | | OpenAI-compatible vision endpoint, such as `http://localhost:11434/v1`, with an optional bearer key |
+
+You can add keys in **Options** or supply them through the environment. Use **+ Add** to browse or add models. Turn on **Auto-Analyze** for an immediate first answer, or open **AI Context & .md** to link instructions from an `aeye.md` file.
 
 <details>
-<summary>Why it saves time &amp; screenshots</summary>
+<summary>See the Control Hub and an example chat</summary>
 
-Normally, asking AI about something on your screen means: capture → save file → switch to browser → upload → explain what to look at → switch back. Aeye collapses that into **one shortcut**.
+<img src="docs/media/hub.png" width="720" alt="Control Hub with model cards, authentication modes and Auto-Analyze">
 
-- **Connected to your Omarchy AI-agent paid subscriptions:** Aeye automatically picks up the CLI agents you already pay for and stay signed into in Omarchy (`agy`, `claude`, `grok`, `codex`, `qwen`, `opencode`). No second subscription, no extra API bills unless you choose `API` or `Local`.
-- **Point instead of typing paragraphs:** Draw a quick arrow or box on the screenshot and ask *"what's this?"* or *"match these colors"*.
-- **Edit after the AI answers:** Forgot to redact something or want to circle a different part? Click `Edit` (Omasnap) or `Crop` right after a reply — Aeye keeps the conversation and re-analyzes the updated shot in place.
-- **Never breaks your desktop flow:** Float over your workspace, snap into `Tile L` / `Tile R` beside your editor, copy any selection with `Ctrl+C`, or hand the full thread straight to `omarchy-agent` in a terminal with `>_`.
-
-**Instant chart & dashboard diagnosis (`xAI · Grok 4.7` + inline `Tab` suggestions):**
-
-<p align="center">
-  <img src="docs/media/dashboard.png" width="520" alt="Aeye analyzing a production observability latency spike with Grok 4.7" />
-</p>
-
-**Multi-turn `SYSDEBUG` with in-chat follow-up screenshots & copyable commands:**
-
-<p align="center">
-  <img src="docs/media/sysdebug.png" width="720" alt="Aeye multi-turn System Debug session with attached follow-up screenshot and bash commands" />
-</p>
-
-**Control Hub — switch models, `CLI` paid subscriptions vs. `API`, Auto-Analyze & Options:**
-
-<p align="center">
-  <img src="docs/media/hub.png" width="720" alt="Aeye Control Hub showing model cards, CLI/API badges, Auto-Analyze toggle, and Options" />
-</p>
+<img src="docs/media/dashboard.png" width="720" alt="Aeye answering a question about a dashboard with a highlighted graph">
 
 </details>
 
-<details>
-<summary>Shortcuts &amp; HUD controls</summary>
+## Data and privacy
 
-| Action | How |
-|---|---|
-| **Capture screenshot** | Right-click bar eye · or <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>Print</kbd> |
-| **Open Control Hub** | Left-click bar eye (Main Hub & `⚙ Options`) |
-| **Zoom, draw, pan & crop** | `-` `100%` `+`, `Arrow`, `Box`, `Crop`, `Undo` above preview · right-drag or `Pan` to move · `Crop` auto-applies on Send |
-| **Edit or redact in Omasnap** | Click `Edit` top-right before or after an AI reply to annotate/blur in Omasnap (`Ctrl+S`, `Enter`, `Ctrl+C`) and re-analyze in place |
-| **Attach another screenshot** | Click the eye icon on the right side of the chat input bar |
-| **Switch model inline** | Click the model pill (`Provider · Model ▾`) top-left (right-click to cycle) |
-| **Move / tile / fullscreen** | Click `◧` (`Bottom`, `Top`, `Corner`, `Tile L`, `Tile R`) or `□` (Fullscreen) top-right |
-| **Copy text or replies** | Highlight any chat text + <kbd>Ctrl</kbd>+<kbd>C</kbd> · `Copy` on replies/code blocks · `Select` + `Copy Chat` / `Copy Selected` |
-| **Hand off to CLI agent** | Click `>_` below the input bar to open `omarchy-agent` with full thread context |
-| **Session history** | Click `History · N` below the input bar to reopen any of the last 12 threads |
-| **Export answer** | Click `Save` on any answer card (`.md`, `.pdf`, `.txt`, `.html`, `.json`) |
-| **Close Aeye** | <kbd>Esc</kbd>, <kbd>Super</kbd>+<kbd>Q</kbd>, or <kbd>Super</kbd>+<kbd>W</kbd> (closes Aeye without touching windows behind it) |
+- Aeye saves captures under `Aeye` inside your configured Pictures directory. Set `AEYE_SCREENSHOT_DIR` to choose another folder. Capturing also copies the image to your Wayland clipboard.
+- The selected CLI, API, or local endpoint receives the image and prompt when you send a request. Follow-ups can include conversation context. Leave **Auto-Analyze** off to review or redact a capture before sending.
+- **CLI Agent Memory** and **System Debug** are opt-in. They can add excerpts from agent instruction files or a bounded set of system diagnostics to a request.
+- Aeye stages request files in a private runtime directory. Keys entered in the Control Hub are stored with file mode `0600` in `~/.config/omarchy/aeye-keys.json` by default. Recent chat history is kept in `aeye.json` and can be cleared from **History**.
 
-</details>
+## Development
 
-<details>
-<summary>Providers, models &amp; Paid CLI vs. API / Local</summary>
-
-Aeye detects your installed Omarchy AI-agent subscriptions automatically and lets you toggle `CLI` vs. direct `API` per provider or per model card. Click `+ Add` in the Control Hub to discover vision models live:
-
-| Provider | Paid CLI subscription | Direct API / Local |
-|---|---|---|
-| **Google Gemini** | `agy` | `GEMINI_API_KEY` or manual key |
-| **Anthropic Claude** | `agy` / `claude` | `ANTHROPIC_API_KEY` or manual key |
-| **xAI Grok** | `grok` | `XAI_API_KEY` or manual key |
-| **OpenAI** | `codex` | `OPENAI_API_KEY` or manual key |
-| **Qwen / OpenCode** | `qwen` / `opencode` | API key |
-| **Local / Custom** | — | Any OpenAI-compatible vision endpoint (`http://host:port/v1`) + optional bearer key |
-
-</details>
-
-<details>
-<summary>Customize aeye.md, power features, security &amp; development</summary>
-
-**Customize `aeye.md` & workflows:**
-- Open `⚙ Options → AI Context & .md` to write a quick instruction note or link a Markdown file (e.g. `~/Documents/aeye.md`), editable directly in `$EDITOR`.
-- Use it to turn Aeye into your own specialist — for example: always return hex/OKLCH color palettes on design shots, output structured image-generation prompts (subject, lighting, lens, style), give 2-line fact checks, or format terminal fixes cleanly.
-- **Pinned Prompts:** Type any recurring prompt in the HUD and click `+ Pin` for a 1-click chip (right-click to remove).
-- **Auto-Analyze & Smart handoff:** Analyze immediately on capture or wait for your prompt; use a fast model on turn 1 and hand off automatically to your strongest model on follow-ups.
-- **CLI Agent Memory & System Debug (both opt-in, off by default):** Optionally read curated `MEMORY.md` / `CLAUDE.md` / `GEMINI.md` read-only, or attach a bounded (~8 KB) unprivileged system diagnostics snapshot when debugging.
-- **Omarchy 4.5 / 4.6+ ready:** Full Qt 6.12 compatibility, horizontal & vertical bar support, live theme sync, and native Hyprland `exclusiveZone` tiling.
-
-**Security & privacy:**
-- **Isolated `0700` runtime sandbox:** Each request copies only `shot.png` (and `sysdebug.txt` if enabled) into a private `0700` dir under `$XDG_RUNTIME_DIR/aeye` — models never execute inside `$HOME`.
-- **Key storage & redaction:** Manual keys are stored with `chmod 600` in `~/.config/omarchy/aeye-keys.json`. Secrets (`sk-*`, `xai-*`, `AIza*`, `Bearer *`) are redacted from previews, and `.md` loading blocks sensitive paths (`.ssh`, `.gnupg`, `.env`, `aeye-keys.json`).
-
-**Local development & verification:**
+On Omarchy, validate the checkout and run the offline smoke suite:
 
 ```sh
-# Link local checkout
-ln -sfn "$PWD" "$HOME/.config/omarchy/plugins/io.github.7eleven77.aeye"
-omarchy plugin enable io.github.7eleven77.aeye
-omarchy-shell shell rescanPlugins
-
-# Validate & run offline test suite
 omarchy plugin validate "$PWD"
-qmllint -I "$OMARCHY_PATH/shell" "$PWD"/*.qml
+qmllint -I "$OMARCHY_PATH/shell" ./*.qml
 ./tests/smoke.sh
-
-# Uninstall
-omarchy plugin remove io.github.7eleven77.aeye
-rm -f ~/.config/omarchy/aeye.json ~/.config/omarchy/aeye-keys.json
 ```
 
-</details>
+The smoke suite exercises shell commands with mocks. When the Qt 6 test runner is available, it also runs the standalone HUD interaction harness. To report a bug, include your Omarchy and Aeye versions, the affected feature, and steps to reproduce. [Open an issue](https://github.com/7eleven77/aeye-test/issues/new)
 
----
-
-MIT — see [LICENSE](LICENSE).
+[MIT license](LICENSE)
