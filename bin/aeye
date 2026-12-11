@@ -1499,19 +1499,16 @@ try:
     clients = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
-preferred = ""
-fallback = ""
 for c in clients:
     addr = str(c.get("address") or "")
-    if not addr or addr in before:
+    if addr in before or not addr.startswith("0x") or not addr[2:]:
         continue
-    cls = str(c.get("class") or "").lower()
-    if "omarchy.agent" in cls or "agent" in cls:
-        preferred = addr
+    if any(ch not in "0123456789abcdefABCDEF" for ch in addr[2:]):
+        continue
+    cls = str(c.get("class") or c.get("initialClass") or "").lower()
+    if cls in ("org.omarchy.agent", "omarchy-agent"):
+        print(addr)
         break
-    if not fallback:
-        fallback = addr
-print(preferred or fallback)
 ' 2>/dev/null || true)"
       if [[ -n $new_addr ]]; then
         hyprctl dispatch focuswindow "address:$new_addr" >/dev/null 2>&1 \
@@ -1754,19 +1751,18 @@ capture_region_isolated() {
   [[ -n $ext && $ext != "$base_name" ]] || ext="png"
   stem="aeye-$(date '+%Y-%m-%d_%H-%M-%S')"
   final_path="$dest_dir/${stem}.${ext}"
-  while [[ -e $final_path ]]; do
+  # Never overwrite another capture if both processes choose the same name.
+  while ! mv -nT -- "$captured" "$final_path" 2>/dev/null || [[ -e $captured ]]; do
+    if [[ ! -e $final_path && ! -L $final_path ]]; then
+      # Keep the original in its unique staging directory if the move fails.
+      final_path="$captured"
+      break
+    fi
     final_path="$dest_dir/${stem}-${n}.${ext}"
     n=$((n + 1))
   done
-  if mv -f -- "$captured" "$final_path" 2>/dev/null; then
+  if [[ $final_path != "$captured" ]]; then
     rm -rf -- "$cap_dir" 2>/dev/null || true
-  else
-    final_path="$runtime_dir/${stem}.${ext}"
-    if mv -f -- "$captured" "$final_path" 2>/dev/null; then
-      rm -rf -- "$cap_dir" 2>/dev/null || true
-    else
-      final_path="$captured"
-    fi
   fi
   [[ -f $final_path && -s $final_path ]] || return 1
   printf '%s\n' "$final_path"
@@ -1782,7 +1778,6 @@ cmd_screenshots_dir() {
 cmd_list_screenshots() {
   local limit="${1:-24}"
   [[ $limit =~ ^[0-9]+$ ]] || limit=24
-  (( limit > 100 )) && limit=100
   local dir
   dir="$(aeye_screenshots_dir)"
   mkdir -p "$dir" 2>/dev/null || true
@@ -1790,7 +1785,8 @@ cmd_list_screenshots() {
 import datetime, json, os, sys
 
 folder = sys.argv[1]
-limit = max(1, int(sys.argv[2]))
+raw_limit = sys.argv[2].lstrip("0")
+limit = 100 if len(raw_limit) > 3 else min(100, max(1, int(raw_limit or "0")))
 exts = {".png", ".jpg", ".jpeg", ".webp"}
 items = []
 if os.path.isdir(folder):
