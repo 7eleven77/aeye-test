@@ -37,14 +37,15 @@ Update the installed build with `omarchy plugin update io.github.7eleven77.aeye`
 
 1. **Left-click the eye** in the top bar to open the Control Hub and select a model.
 2. **Right-click the eye** and drag to capture a region. Zoom in, point with an arrow or box, or crop to the area you want to share.
-3. **Ask a question.** Try “What is causing this error?” or “Give me the hex colors in this section.” Use **Tab** to complete a visible suggestion when one is available.
+3. **Ask a question.** The capture stays above the scrolling conversation. Try “What is causing this error?” or “Give me the hex colors in this section.” Use **Tab** to complete a visible suggestion when one is available.
 
 | When you want to… | Use… |
 | --- | --- |
 | Blur or pixelate part of a capture | **Edit** opens Omasnap before or after a reply. |
 | Compare another screenshot in the same chat | The **eye** beside the message field attaches a new capture. |
 | Reopen a saved capture or conversation | The **folder** opens recent captures. **History** reopens conversations. |
-| Reuse a question or instruction | Save it in **Prompts** and pin it as the sticky prompt. It applies to new analysis and follow-up questions until cleared. |
+| Reuse a question or instruction | Open **Prompts** to insert a saved prompt into the draft or pin it for future requests. The active pin appears above the composer, and each reply records the prompt it used. |
+| Switch models or change AI behavior | Pick a ready model from the HUD header. Use **Handoff** or **Reasoning** beside the composer, or turn either off from its notice in the conversation. |
 | Keep the chat beside another window | The placement menu offers **Tile L**, **Tile R**, and floating placements. |
 | Take an answer with you | Click the answer to reveal **Copy** and **Save**. Export to Markdown, PDF, plain text, HTML, or JSON. Use **`>_`** to hand the conversation to `omarchy-agent`. |
 | Close the panel | Press **Esc**. |
@@ -104,4 +105,4 @@ qmllint -I "$OMARCHY_PATH/shell" ./*.qml
 
 The smoke suite exercises shell commands with mocks. When the Qt 6 test runner is available, it also runs the standalone HUD interaction harness. To report a bug, include your Omarchy and Aeye versions, the affected feature, and steps to reproduce. [Open an issue](https://github.com/7eleven77/aeye-test/issues/new)
 
-[MIT license](LICENSE)
+[MIT license](LICENSE) · Provider marks from [Lobe Icons](https://github.com/lobehub/lobe-icons)
