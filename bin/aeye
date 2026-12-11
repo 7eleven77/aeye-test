@@ -1033,11 +1033,7 @@ cmd_crop() {
     rm -f "$out" 2>/dev/null || true
     fail "Crop failed"
   fi
-  # Remove older temporary crops from runtime_dir while preserving the newly created one
-  local old
-  for old in "$runtime_dir"/crop-*.png; do
-    [[ -f $old && $old != "$out" ]] && rm -f "$old" 2>/dev/null || true
-  done
+  # Chat history can still reference earlier crop files during this login session.
   printf 'OK\t%s\n' "$out"
 }
 

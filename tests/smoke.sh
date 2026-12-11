@@ -1104,6 +1104,18 @@ else
   fail "aeye capture-path cancel unexpected (out='$cap_cancel')"
 fi
 
+# A saved conversation can still point at the first crop after a second crop.
+if command -v magick >/dev/null 2>&1; then
+  first_crop="$(XDG_RUNTIME_DIR="$tmp_dir/crop-runtime" "$ROOT/bin/aeye" crop "$tmp_dir/test.png" '50x40+0+0')"
+  second_crop="$(XDG_RUNTIME_DIR="$tmp_dir/crop-runtime" "$ROOT/bin/aeye" crop "$tmp_dir/test.png" '30x20+4+4')"
+  if [[ $first_crop == OK$'\t'* && $second_crop == OK$'\t'* && $first_crop != "$second_crop" \
+     && -s ${first_crop#*$'\t'} && -s ${second_crop#*$'\t'} ]]; then
+    ok "a new crop preserves earlier images referenced by chat history"
+  else
+    fail "crop removed a screenshot still referenced by chat history"
+  fi
+fi
+
 # 19c-19h. Static QML & Service contract guards for all requested UX changes
 python3 -B - "$ROOT" <<'PY' \
   && ok "QML guards: error-detect removed, hidden msg actions, provider hide/restore, sticky prompts, inline gray suggestions, autoscaling & screenshots folder drawer" \
