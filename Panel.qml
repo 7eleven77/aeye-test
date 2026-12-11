@@ -44,10 +44,6 @@ Item {
   property string lastComposedPath: ""
   property double lastComposedMs: 0
   property bool pendingEditedShot: false
-  property string modelPickerVendorFilter: "all"
-  property bool modelPickerAddOpen: false
-  property string modelPickerNewId: ""
-  property string modelPickerNewVendor: "gemini"
   readonly property bool isQuotaError: {
     if (!errorText) return false
     var low = errorText.toLowerCase()
@@ -121,6 +117,7 @@ Item {
   property bool hintDismissed: false
   property string handoffFromLabel: ""
   property string activeTurnModelLabel: ""
+  property string activeTurnSticky: ""
   property var chatHistory: []
   property var sessionHistory: []
   property string customContext: ""
@@ -179,7 +176,6 @@ Item {
   property string visionWhy: ""
   property bool paused: false
   property bool editing: false
-  property bool previewOpen: true
   property bool userPickedModel: false
   property bool copiedFeedback: false
   property bool silentRun: false
@@ -363,7 +359,6 @@ Item {
     tipAuto:           { en: "Recommended for quick lookups: analyzes immediately on capture, gives a summary, and fills gray inline follow-up suggestions in the input bar (Tab to fill, ↑↓ to cycle). Turn OFF to annotate or type first.", no: "Smart for rask hjelp: analyserer bildet med én gang, gir en kort oppsummering og viser grå oppfølgingsforslag rett i skrivefeltet (Tab for å fylle inn, ↑↓ for å bla). Slå AV hvis du vil tegne eller spørre først.", sv: "Smart för snabb hjälp: analyserar direkt vid fångst, ger sammanfattning och visar grå följdfrågor i skrivfältet (Tab för att välja, ↑↓ för att bläddra). Stäng AV om du vill rita eller skriva först.", da: "Smart til hurtig hjælp: analyserer med det samme, giver et resumé og viser grå forslag i skrivefeltet (Tab for at udfylde, ↑↓ for at skifte). Slå FRA hvis du vil tegne eller skrive først.", de: "Empfohlen für schnelle Antworten: analysiert sofort, fasst zusammen und zeigt graue Rückfragen direkt im Eingabefeld (Tab übernimmt, ↑↓ wechselt). Ausschalten, um erst zu markieren oder zu fragen.", fr: "Idéal pour aller vite : analyse dès la capture, résume et affiche des suggestions grisées dans le champ (Tab pour remplir, ↑↓ pour changer). Désactivez pour annoter ou écrire d'abord.", es: "Ideal para consultas rápidas: analiza al instante, resume y muestra sugerencias en gris dentro del campo (Tab para rellenar, ↑↓ para cambiar). Desactívalo si prefieres anotar o escribir primero.", pt: "Ótimo para consultas rápidas: analisa na hora, resume e mostra sugestões em cinza no campo de texto (Tab preenche, ↑↓ alterna). Desative se preferir anotar ou perguntar antes.", it: "Consigliato per risposte rapide: analizza subito, riassume e mostra suggerimenti in grigio nel campo (Tab compila, ↑↓ cambia). Disattiva per annotare o scrivere prima.", pl: "Polecane do szybkiej pomocy: analizuje od razu, podsumowuje i pokazuje szare podpowiedzi w polu wpisu (Tab uzupełnia, ↑↓ przełącza). Wyłącz, jeśli wolisz najpierw zaznaczyć lub napisać.", ja: "素早い確認に便利：撮影直後に要約し、入力欄にグレーの追質問候補を表示します（Tabで確定・↑↓で切替）。先に矢印描画や入力をしたい場合はOFFにしてください。", zh: "适合快速查看：截图后立即总结，并在输入框内显示灰色追问建议（Tab 补全，↑↓ 切换）。如需先标注或手写问题可关闭。" },
     tipModelPill:      { en: "Click to cycle through available AI vision models", no: "Klikk for å bytte mellom tilgjengelige AI-modeller", sv: "Klicka för att växla mellan AI-modeller", da: "Klik for at skifte mellem AI-modeller", de: "Klicken, um zwischen den KI-Modellen zu wechseln", fr: "Cliquez pour changer de modèle IA", es: "Haz clic para cambiar entre modelos de IA", pt: "Clique para alternar entre os modelos de IA", it: "Clicca per cambiare modello IA", pl: "Kliknij, aby przełączyć model AI", ja: "クリックでAIビジョンモデルを切り替え", zh: "点击切换可用的 AI 视觉模型" },
     tipStealth:        { en: "Stealth mode: analyze silently in background and notify without opening HUD", no: "Stillemodus: analyser i bakgrunnen og vis svaret som varsel uten vindu", sv: "Tyst läge: analysera i bakgrunden och visa svar som notis utan fönster", da: "Stilletilstand: analysér i baggrunden og vis svar som notifikation", de: "Still-Modus: im Hintergrund analysieren und als Benachrichtigung anzeigen", fr: "Mode discret : analyser en arrière-plan et afficher une notification", es: "Modo sigilo: analiza en segundo plano y avisa sin abrir la ventana", pt: "Modo discreto: analisa em segundo plano e notifica sem abrir a janela", it: "Modalità silenziosa: analizza in background e notifica senza finestra", pl: "Tryb cichy: analizuj w tle i pokaż wynik jako powiadomienie", ja: "ステルスモード: ウィンドウを開かずバックグラウンド解析し通知で表示", zh: "静默模式：后台静默分析并通过通知显示结果" },
-    tipImage:          { en: "Show or hide screenshot preview and arrow/box/crop tools", no: "Vis eller skjul forhåndsvisning og verktøy for pil, boks og beskjæring", sv: "Visa eller dölj förhandsvisning och rit-/beskärningsverktyg", da: "Vis eller skjul forhåndsvisning og tegne-/beskæringsværktøjer", de: "Vorschau sowie Pfeil-, Rahmen- und Zuschneidewerkzeuge ein-/ausblenden", fr: "Afficher ou masquer l'aperçu et les outils d'annotation/recadrage", es: "Mostrar u ocultar la vista previa y herramientas de anotación/recorte", pt: "Mostrar ou ocultar pré-visualização e ferramentas de anotação/recorte", it: "Mostra o nascondi l'anteprima e gli strumenti di annotazione/ritaglio", pl: "Pokaż lub ukryj podgląd oraz narzędzia strzałki, ramki i przycinania", ja: "プレビューと矢印・枠・切り抜きツールを表示/非表示", zh: "显示或隐藏截图预览与标注/裁剪工具" },
     tipOmasnap:        { en: "Open screenshot in Omasnap for full annotation editing", no: "Åpne skjermbildet i Omasnap for full redigering", sv: "Öppna skärmbilden i Omasnap för full redigering", da: "Åbn skærmbilledet i Omasnap til fuld redigering", de: "Screenshot in Omasnap für vollständige Bearbeitung öffnen", fr: "Ouvrir la capture dans Omasnap pour l'édition complète", es: "Abrir la captura en Omasnap para edición completa", pt: "Abrir a captura no Omasnap para edição completa", it: "Apri lo screenshot in Omasnap per la modifica completa", pl: "Otwórz zrzut ekranu w Omasnap do pełnej edycji", ja: "Omasnapで開いてフル編集する", zh: "在 Omasnap 中打开以进行完整编辑" },
     tipCli:            { en: "Hand off image & conversation to your terminal agent (omarchy-agent)", no: "Send bildet og samtalen videre til terminal-agenten (omarchy-agent)", sv: "Skicka vidare bild och konversation till terminal-agenten", da: "Send billede og samtale videre til terminal-agenten", de: "Bild und Verlauf an den Terminal-Agenten übergeben", fr: "Transférer l'image et le contexte vers l'agent terminal", es: "Continuar con la imagen y el contexto en el agente de terminal", pt: "Continuar a conversa com a imagem no agente de terminal", it: "Continua con immagine e contesto nell'agente da terminale", pl: "Przekaż obraz i rozmowę do agenta w terminalu", ja: "画像と会話履歴をターミナルエージェントに引き継ぐ", zh: "将图像和对话上下文交接给终端代理" },
     tipSettings:       { en: "Open settings for AI models, reasoning and language (Tab)", no: "Åpne innstillinger for AI-modell, resonnering og språk (Tab)", sv: "Öppna inställningar för modell, resonemang och språk (Tab)", da: "Åbn indstillinger for model, ræsonnement og sprog (Tab)", de: "Einstellungen für Modelle, Begründung und Sprache öffnen (Tab)", fr: "Ouvrir les paramètres de modèle, raisonnement et langue (Tab)", es: "Abrir ajustes de modelos, razonamiento e idioma (Tab)", pt: "Abrir configurações de modelos, raciocínio e idioma (Tab)", it: "Apri impostazioni per modelli, ragionamento e lingua (Tab)", pl: "Otwórz ustawienia modeli, toku myślenia i języka (Tab)", ja: "モデル・推論・言語設定を開く（Tab）", zh: "打开模型、推理与语言设置（Tab）" },
@@ -403,14 +398,10 @@ Item {
     shotsEmpty:        { en: "No Aeye screenshots saved yet", no: "Ingen Aeye-skjermbilder lagret ennå", sv: "Inga Aeye-skärmbilder sparade ännu", da: "Ingen Aeye-skærmbilleder gemt endnu", de: "Noch keine Aeye-Screenshots gespeichert", fr: "Aucune capture Aeye enregistrée", es: "Aún no hay capturas de Aeye", pt: "Nenhuma captura do Aeye ainda", it: "Nessuno screenshot Aeye salvato", pl: "Brak zapisanych zrzutów Aeye", ja: "保存されたAeyeスクリーンショットはありません", zh: "暂无已保存的 Aeye 截图" },
     openFolder:        { en: "Open folder", no: "Åpne mappe", sv: "Öppna mapp", da: "Åbn mappe", de: "Ordner öffnen", fr: "Ouvrir dossier", es: "Abrir carpeta", pt: "Abrir pasta", it: "Apri cartella", pl: "Otwórz folder", ja: "フォルダを開く", zh: "打开文件夹" },
     tipShotsFolder:    { en: "Browse previous Aeye screenshots · Right-click to open folder", no: "Bla i tidligere Aeye-skjermbilder · Høyreklikk for å åpne mappen", sv: "Bläddra i tidigare Aeye-skärmbilder · Högerklicka för att öppna mappen", da: "Gennemse tidligere Aeye-skærmbilleder · Højreklik for at åbne mappen", de: "Frühere Aeye-Screenshots durchsuchen · Rechtsklick öffnet Ordner", fr: "Parcourir les captures Aeye · Clic droit pour ouvrir le dossier", es: "Ver capturas previas de Aeye · Clic derecho para abrir la carpeta", pt: "Ver capturas anteriores do Aeye · Botão direito abre a pasta", it: "Sfoglia gli screenshot Aeye · Tasto destro per aprire la cartella", pl: "Przeglądaj poprzednie zrzuty Aeye · PPM otwiera folder", ja: "過去のAeyeスクリーンショットを表示 · 右クリックでフォルダを開く", zh: "浏览历史 Aeye 截图 · 右键打开文件夹" },
-    noVisibleModels:   { en: "No active models — restore a provider below", no: "Ingen aktive modeller — gjenopprett en tilbyder under", sv: "Inga aktiva modeller — återställ en leverantör nedan", da: "Ingen aktive modeller — gendan en udbyder nedenfor", de: "Keine aktiven Modelle — Anbieter unten wiederherstellen", fr: "Aucun modèle actif — restaurez un fournisseur ci-dessous", es: "Sin modelos activos — restaura un proveedor abajo", pt: "Nenhum modelo ativo — restaure um provedor abaixo", it: "Nessun modello attivo — ripristina un provider sotto", pl: "Brak aktywnych modeli — przywróć dostawcę poniżej", ja: "有効なモデルがありません — 下からプロバイダーを復元", zh: "暂无可用模型 — 请在下方恢复服务商" },
     stickyTitle:       { en: "Sticky & Saved Prompts", no: "Sticky & lagrede prompts", sv: "Sticky & sparade prompts", da: "Sticky & gemte prompts", de: "Sticky & gespeicherte Prompts", fr: "Prompts épinglés & persistants", es: "Prompts fijos y guardados", pt: "Prompts fixos e salvos", it: "Prompt fissi e salvati", pl: "Przypięte i zapisane prompty", ja: "スティッキー・保存済みプロンプト", zh: "常驻与收藏提示词" },
     stickyOn:          { en: "Sticky", no: "Sticky", sv: "Sticky", da: "Sticky", de: "Sticky", fr: "Persistant", es: "Fijo", pt: "Fixo", it: "Fisso", pl: "Przypięty", ja: "常駐", zh: "常驻" },
     tipStickyBtn:      { en: "Manage sticky & saved prompts (sticks across screenshots)", no: "Administrer sticky & lagrede prompts (gjelder automatisk på nye skjermbilder)", sv: "Hantera sticky & sparade prompts", da: "Administrer sticky & gemte prompts", de: "Sticky- & gespeicherte Prompts verwalten", fr: "Gérer les prompts persistants et enregistrés", es: "Gestionar prompts fijos y guardados", pt: "Gerenciar prompts fixos e salvos", it: "Gestisci prompt fissi e salvati", pl: "Zarządzaj przypiętymi promptami", ja: "スティッキー・保存済みプロンプトを管理", zh: "管理常驻与收藏提示词" },
-    tipStickyPill:     { en: "Active sticky prompt (auto-applied on send/capture) · Click × to clear", no: "Aktiv sticky prompt (brukes automatisk ved sending/skjermbilde) · Klikk × for å fjerne", sv: "Aktiv sticky prompt · Klicka × för att rensa", da: "Aktiv sticky prompt · Klik × for at rydde", de: "Aktiver Sticky-Prompt · × zum Entfernen", fr: "Prompt persistant actif · × pour effacer", es: "Prompt fijo activo · × para quitar", pt: "Prompt fixo ativo · × para limpar", it: "Prompt fisso attivo · × per rimuovere", pl: "Aktywny przypięty prompt · × aby usunąć", ja: "有効なスティッキープロンプト · ×で解除", zh: "当前常驻提示词 · 点击 × 清除" },
     tipGhostCycle:     { en: "Tab to fill · Enter to send · ↑↓ or click to switch suggestion", no: "Tab for å fylle inn · Enter for å sende · ↑↓ eller klikk for neste forslag", sv: "Tab för att fylla i · Enter för att skicka · ↑↓ eller klicka för nästa", da: "Tab for at udfylde · Enter for at sende · ↑↓ eller klik for næste", de: "Tab übernimmt · Enter sendet · ↑↓ oder Klick wechselt Vorschlag", fr: "Tab pour remplir · Entrée pour envoyer · ↑↓ ou clic pour changer", es: "Tab para rellenar · Enter para enviar · ↑↓ o clic para cambiar", pt: "Tab preenche · Enter envia · ↑↓ ou clique para trocar", it: "Tab compila · Invio invia · ↑↓ o clic per cambiare", pl: "Tab uzupełnia · Enter wysyła · ↑↓ lub klik zmienia podpowiedź", ja: "Tabで入力 · Enterで送信 · ↑↓またはクリックで候補切替", zh: "Tab 填充 · Enter 发送 · ↑↓ 或点击切换建议" },
-    hideProvider:      { en: "Remove provider", no: "Fjern tilbyder", sv: "Ta bort leverantör", da: "Fjern udbyder", de: "Anbieter entfernen", fr: "Retirer fournisseur", es: "Quitar proveedor", pt: "Remover provedor", it: "Rimuovi provider", pl: "Usuń dostawcę", ja: "プロバイダーを削除", zh: "移除服务商" },
-    restoreProviders:  { en: "Removed:", no: "Fjernet:", sv: "Borttagna:", da: "Fjernet:", de: "Entfernt:", fr: "Retirés :", es: "Quitados:", pt: "Removidos:", it: "Rimossi:", pl: "Usunięte:", ja: "削除済み:", zh: "已移除:" },
     tipClickMsgActions:{ en: "Click message to show/hide Select, Save & Copy", no: "Klikk på meldingen for å vise/skjule Velg, Lagre og Kopier", sv: "Klicka på meddelandet för Välj, Spara och Kopiera", da: "Klik på beskeden for Vælg, Gem og Kopiér", de: "Nachricht anklicken für Wählen, Speichern & Kopieren", fr: "Cliquez sur le message pour Sélectionner, Enregistrer et Copier", es: "Haz clic en el mensaje para Seleccionar, Guardar y Copiar", pt: "Clique na mensagem para Selecionar, Salvar e Copiar", it: "Clicca sul messaggio per Seleziona, Salva e Copia", pl: "Kliknij wiadomość, aby pokazać Wybierz, Zapisz i Kopiuj", ja: "メッセージをクリックして選択・保存・コピーを表示", zh: "点击消息显示/隐藏选择、保存与复制" },
     tipDragHud:        { en: "Drag header to move HUD anywhere · Double-click to snap back · Click outside to interact with other apps", no: "Dra i topplinjen for å flytte HUD-en fritt · Dobbelklikk for å nullstille · Klikk utenfor for å jobbe i andre vinduer", sv: "Dra i rubriken för att flytta · Dubbelklicka för att återställa · Klicka utanför för andra appar", da: "Træk i toppen for at flytte · Dobbeltklik for at nulstille · Klik udenfor for andre vinduer", de: "Leiste ziehen zum Verschieben · Doppelklick zum Zurücksetzen · Außerhalb klicken für andere Apps", fr: "Glissez l'en-tête pour déplacer · Double-clic pour réinitialiser · Cliquez hors du HUD pour vos apps", es: "Arrastra la barra para mover · Doble clic para restablecer · Haz clic fuera para usar otras apps", pt: "Arraste o topo para mover · Duplo clique para resetar · Clique fora para usar outros apps", it: "Trascina l'intestazione per spostare · Doppio clic per ripristinare · Clicca fuori per altre app", pl: "Przeciągnij nagłówek, aby przesunąć · Podwójny klik resetuje · Kliknij obok, aby używać innych okien", ja: "ヘッダーをドラッグで移動・ダブルクリックで位置リセット・外側クリックで他アプリを操作可能", zh: "拖动顶部移动窗口 · 双击复位 · 点击窗口外可直接操作其他应用" },
     tipCyclePlacement: { en: "Switch HUD layout: Bottom · Top · Corner · Hyprland Tiled Right · Hyprland Tiled Left", no: "Bytt HUD-plassering: Bunn · Topp · Hjørne · Hyprland Tiled Høyre · Hyprland Tiled Venstre", sv: "Växla layout: Botten · Topp · Hörn · Hyprland Tiled Höger · Vänster", da: "Skift placering: Bund · Top · Hjørne · Hyprland Tiled Højre · Venstre", de: "HUD-Layout wechseln: Unten · Oben · Ecke · Hyprland Tiled Rechts · Links", fr: "Changer la disposition : Bas · Haut · Coin · Hyprland Tiled Droite · Gauche", es: "Cambiar ubicación: Abajo · Arriba · Esquina · Hyprland Tiled Derecha · Izquierda", pt: "Trocar posição: Base · Topo · Canto · Hyprland Tiled Direita · Esquerda", it: "Cambia posizione: Basso · Alto · Angolo · Hyprland Tiled Destra · Sinistra", pl: "Zmień układ: Dół · Góra · Róg · Hyprland Tiled Prawy · Lewy", ja: "配置を切替：下・上・右下・Hyprlandタイル右・左", zh: "切换窗口位置：底部 · 顶部 · 右下角 · Hyprland 平铺右侧 · 左侧" },
@@ -423,7 +414,6 @@ Item {
     inlineToolsHint:   { en: "↗ Draw arrows, boxes or crop directly on the image before sending", no: "↗ Tegn piler, bokser eller beskjær direkte på bildet før du sender", sv: "↗ Rita pilar, ramar eller beskär direkt på bilden innan du skickar", da: "↗ Tegn pile, bokse eller beskær direkte på billedet før afsendelse", de: "↗ Pfeile, Rahmen oder Zuschnitt direkt hier ins Bild zeichnen", fr: "↗ Dessinez flèches, cadres ou recadrez directement ici avant d'envoyer", es: "↗ Dibuja flechas, recuadros o recorta aquí mismo antes de enviar", pt: "↗ Desenhe setas, quadros ou recorte direto aqui antes de enviar", it: "↗ Disegna frecce, riquadri o ritaglia qui prima di inviare", pl: "↗ Rysuj strzałki, ramki lub przytnij obraz bezpośrednio tutaj", ja: "↗ 送信前にここで直接矢印・枠・切り抜きができます", zh: "↗ 发送前可直接在图上画箭头、框选或裁剪" },
     historyTitle:      { en: "Recent Screenshot Chats", no: "Siste skjermbilder & samtaler", sv: "Senaste skärmbilder & chattar", da: "Seneste skærmbilleder & chats", de: "Letzte Screenshot-Chats", fr: "Captures & discussions récentes", es: "Capturas y chats recientes", pt: "Capturas e chats recentes", it: "Catture e chat recenti", pl: "Ostatnie zrzuty i czaty", ja: "最近のスクリーンショット会話", zh: "最近的截图对话" },
     historyBtn:        { en: "History", no: "Historikk", sv: "Historik", da: "Historik", de: "Verlauf", fr: "Historique", es: "Historial", pt: "Histórico", it: "Cronologia", pl: "Historia", ja: "履歴", zh: "历史" },
-    hideImgShort:      { en: "Hide", no: "Skjul", sv: "Dölj", da: "Skjul", de: "Ausblenden", fr: "Masquer", es: "Ocultar", pt: "Ocultar", it: "Nascondi", pl: "Ukryj", ja: "隠す", zh: "隐藏" },
     historyEmpty:      { en: "No previous screenshot sessions yet", no: "Ingen tidligere økter ennå", sv: "Inga tidigare sessioner ännu", da: "Ingen tidligere sessioner endnu", de: "Noch keine früheren Sitzungen", fr: "Aucune session précédente", es: "Aún no hay sesiones previas", pt: "Nenhuma sessão anterior ainda", it: "Nessuna sessione precedente", pl: "Brak wcześniejszych sesji", ja: "履歴はまだありません", zh: "暂无历史记录" },
     clearHistory:      { en: "Clear", no: "Tøm", sv: "Rensa", da: "Ryd", de: "Leeren", fr: "Vider", es: "Limpiar", pt: "Limpar", it: "Svuota", pl: "Wyczyść", ja: "消去", zh: "清空" },
     tipHistory:        { en: "Browse and reopen recent screenshots and chat threads", no: "Bla i og gjenåpne siste skjermbilder og samtaler", sv: "Bläddra bland senaste skärmbilder och samtal", da: "Gennemse og genåbn seneste skærmbilleder og samtaler", de: "Letzte Screenshots und Unterhaltungen wieder öffnen", fr: "Parcourir et rouvrir les captures et conversations récentes", es: "Explorar y reabrir capturas y conversaciones recientes", pt: "Navegar e reabrir capturas e conversas recentes", it: "Sfoglia e riapri catture e conversazioni recenti", pl: "Przeglądaj i otwieraj ostatnie zrzuty oraz rozmowy", ja: "最近のスクリーンショットと会話を再開", zh: "浏览并重新打开最近的截图与对话" },
@@ -445,11 +435,52 @@ Item {
     panTool:           { en: "Pan", no: "Panorer", sv: "Panorera", da: "Panorer", de: "Schwenken", fr: "Déplacer", es: "Mover", pt: "Mover", it: "Sposta", pl: "Przesuń", ja: "移動", zh: "平移" },
     tipPanTool:        { en: "Drag to pan the zoomed screenshot (or right-click drag anytime)", no: "Dra for å panorere i zoomet bilde (eller høyreklikk-dra når som helst)", sv: "Dra för att panorera i zoomad bild (eller högerklick-dra)", da: "Træk for at panorere i zoomet billede (eller højreklik-træk)", de: "Ziehen zum Schwenken im gezoomten Bild (oder Rechtsklick-Ziehen)", fr: "Faire glisser pour déplacer l'image zoomée (ou clic droit-glisser)", es: "Arrastrar para mover la imagen con zoom (o clic derecho-arrastrar)", pt: "Arrastar para mover a imagem ampliada (ou botão direito-arrastar)", it: "Trascina per spostare l'immagine ingrandita (o tasto destro-trascina)", pl: "Przeciągnij, aby przesunąć powiększony obraz (lub PPM-przeciągnij)", ja: "ドラッグして拡大画像を移動（または右ドラッグ）", zh: "拖动以平移放大后的截图（或随时右键拖动）" },
     hintBetterCode:    { en: "is better for code", no: "er bedre på kode", sv: "är bättre på kod", da: "er bedre til kode", de: "ist besser für Code", fr: "est meilleur pour le code", es: "es mejor para código", pt: "é melhor para código", it: "è migliore per il codice", pl: "jest lepszy do kodu", ja: "はコードに最適です", zh: "更擅长代码" },
+    setupProvider:    { en: "Set up a provider in the Control Hub.", no: "Velg en tilbyder i kontrollpanelet." },
+    hudHandoff:       { en: "Handoff", no: "Modellbytte" },
+    hudReason:        { en: "Reasoning", no: "Resonnering" },
+    hudMinimize:      { en: "Minimize on send", no: "Minimer ved sending" },
+    hudOn:            { en: "On", no: "På" },
+    hudOff:           { en: "Off", no: "Av" },
+    disableHandoff:   { en: "Turn off handoff", no: "Slå av modellbytte" },
+    disableReason:    { en: "Hide reasoning", no: "Skjul resonnering" },
+    pinnedActive:     { en: "Active prompt", no: "Aktiv prompt" },
+    pinnedApplied:    { en: "Prompt used", no: "Prompt brukt" },
+    unpinPrompt:      { en: "Clear active prompt", no: "Fjern aktiv prompt" },
     hintBetterDeep:    { en: "is stronger for deep analysis", no: "er sterkere på dybdeanalyse", sv: "är starkare på djupanalys", da: "er stærkere til dybdeanalyse", de: "ist stärker für Tiefenanalyse", fr: "est plus fort en analyse approfondie", es: "es más fuerte en análisis profundo", pt: "é mais forte em análise profunda", it: "è più forte nell'analisi approfondita", pl: "jest lepszy do głębokiej analizy", ja: "は深い分析に最適です", zh: "更擅长深度分析" },
     hintBetterRealtime:{ en: "is better for live info", no: "er bedre på sanntidsinfo", sv: "är bättre på realtidsinfo", da: "er bedre til realtidsinfo", de: "ist besser für aktuelle Infos", fr: "est meilleur pour l'info en direct", es: "es mejor para datos en tiempo real", pt: "é melhor para tempo real", it: "è migliore per dati in tempo reale", pl: "jest lepszy do danych na żywo", ja: "は最新情報に最適です", zh: "更擅长实时信息" },
     hintBetterGeneral: { en: "may give a stronger reply", no: "kan gi et sterkere svar", sv: "kan ge ett starkare svar", da: "kan give et stærkere svar", de: "kann eine stärkere Antwort geben", fr: "peut donner une meilleure réponse", es: "puede dar una mejor respuesta", pt: "pode dar uma resposta melhor", it: "può dare una risposta migliore", pl: "może dać lepszą odpowiedź", ja: "の方が精度が高い場合があります", zh: "可能效果更好" },
     hintSwitch:        { en: "Switch", no: "Bytt", sv: "Byt", da: "Skift", de: "Wechseln", fr: "Changer", es: "Cambiar", pt: "Trocar", it: "Cambia", pl: "Zmień", ja: "切替", zh: "切换" }
   })
+
+  function turnProvider(label) {
+    var prefixes = {
+      gemini: "gemini", anthropic: "anthropic", claude: "anthropic",
+      openai: "openai", xai: "xai", grok: "xai", qwen: "qwen",
+      opencode: "opencode", local: "local"
+    }
+    return prefixes[String(label || "").toLowerCase().split(/\s+/)[0]] || ""
+  }
+
+  function turnModelName(label) {
+    var text = String(label || "")
+    return turnProvider(text) ? text.replace(/^\S+\s+/, "") : text
+  }
+
+  readonly property var readyHudModels: {
+    var indices = activeModelIndices()
+    var current = indices.indexOf(modelIndex())
+    if (current > 0) indices.unshift(indices.splice(current, 1)[0])
+    return indices
+  }
+
+  function togglePromptsDrawer() {
+    promptsDrawerOpen = !promptsDrawerOpen
+    if (promptsDrawerOpen) {
+      modelPickerOpen = false
+      historyDrawerOpen = false
+      screenshotsDrawerOpen = false
+    }
+  }
 
   function t(key) {
     var entry = i18nTable[key]
@@ -640,7 +671,7 @@ Item {
   function blockHiddenActiveProvider() {
     var vendor = vendorMeta(inferVendorForModel(model, provider)).vendorKey
     if (!isProviderHidden(vendor)) return false
-    errorText = t("noVisibleModels")
+    errorText = t("setupProvider")
     return true
   }
 
@@ -667,14 +698,6 @@ Item {
         model = fallback.id
       }
     }
-    if (isProviderHidden(modelPickerNewVendor)) {
-      for (var i = 0; i < visibleProviderTabs.length; i++) {
-        if (visibleProviderTabs[i].id !== "all") {
-          modelPickerNewVendor = visibleProviderTabs[i].id
-          break
-        }
-      }
-    }
     if (hintCategory !== "") updateSpecialistHint(hintCategory)
   }
 
@@ -689,46 +712,14 @@ Item {
     if (hidden === true) next.push(vk)
     hiddenProviders = next
     saveConfig("hiddenProviders", JSON.stringify(next), "json")
-    if (hidden === true && modelPickerVendorFilter === vk) {
-      modelPickerVendorFilter = "all"
-    }
     if (hidden === true) {
       var cur = modelChoices[modelIndex()]
       if (cur && !isModelReady(cur)) {
         var active = activeModelIndices()
         if (active.length > 0) pickModelAt(active[0])
       }
-      if (modelPickerNewVendor === vk) {
-        for (var t = 0; t < visibleProviderTabs.length; t++) {
-          if (visibleProviderTabs[t].id !== "all") {
-            modelPickerNewVendor = visibleProviderTabs[t].id
-            break
-          }
-        }
-      }
     }
     if (hintCategory !== "") updateSpecialistHint(hintCategory)
-  }
-
-  readonly property var visibleProviderTabs: {
-    var out = [{ id: "all", label: activeLang === "no" ? "Alle" : "All" }]
-    var seen = ({ "all": true })
-    if (Array.isArray(providerStatuses) && providerStatuses.length > 0) {
-      for (var i = 0; i < providerStatuses.length; i++) {
-        var st = providerStatuses[i]
-        if (!st || !st.vendor) continue
-        var vk = String(st.vendor).toLowerCase()
-        if (seen[vk] || isProviderHidden(vk)) continue
-        seen[vk] = true
-        out.push({ id: vk, label: providerDisplayLabel(vk) })
-      }
-      return out
-    }
-    var fallback = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
-    for (var f = 0; f < fallback.length; f++) {
-      if (!isProviderHidden(fallback[f])) out.push({ id: fallback[f], label: providerDisplayLabel(fallback[f]) })
-    }
-    return out
   }
 
   function isModelReady(m) {
@@ -1260,7 +1251,8 @@ Item {
           imagePath: c.imagePath || "",
           edited: c.edited === true,
           model: c.model || "",
-          handoffFrom: c.handoffFrom || ""
+          handoffFrom: c.handoffFrom || "",
+          sticky: c.sticky || ""
         })
       }
     }
@@ -1276,6 +1268,7 @@ Item {
       provider: provider,
       model: model,
       activeTurnModelLabel: activeTurnModelLabel,
+      activeTurnSticky: activeTurnSticky,
       handoffFromLabel: handoffFromLabel,
       answer: String(answer || "").substring(0, 3000),
       chatHistory: serialTurns,
@@ -1306,6 +1299,7 @@ Item {
     if (sess.provider) provider = String(sess.provider)
     if (sess.model) model = String(sess.model)
     activeTurnModelLabel = String(sess.activeTurnModelLabel || (producerName + " " + modelLabel))
+    activeTurnSticky = String(sess.activeTurnSticky || "")
     handoffFromLabel = String(sess.handoffFromLabel || "")
     aiPrompts = Array.isArray(sess.aiPrompts) ? sess.aiPrompts : []
     var turns = []
@@ -1320,6 +1314,7 @@ Item {
             edited: t.edited === true,
             model: t.model || "",
             handoffFrom: t.handoffFrom || "",
+            sticky: t.sticky || "",
             blocks: t.role === "assistant" ? parseMarkdownBlocks(t.text) : []
           })
         }
@@ -1559,7 +1554,6 @@ Item {
     var choice = modelChoices[(index + modelChoices.length) % modelChoices.length]
     provider = choice.provider
     model = choice.id
-    handoffFromLabel = ""
     hintModelIdx = -1
     hintCategory = ""
     hintDismissed = false
@@ -2050,6 +2044,7 @@ Item {
         text: answer,
         model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
         handoffFrom: handoffFromLabel,
+        sticky: activeTurnSticky,
         blocks: answerBlocks
       })
       answer = ""
@@ -2068,6 +2063,7 @@ Item {
     lastComposedPath = newPath
     lastComposedMs = Date.now()
     handoffFromLabel = ""
+    activeTurnSticky = ""
     note = ""
     reasoning = ""
     liveThink = ""
@@ -2309,6 +2305,7 @@ Item {
     }
     if (modelPickerOpen) {
       modelPickerOpen = false
+      focusField()
       return
     }
     if (fullscreen) {
@@ -2398,7 +2395,7 @@ Item {
       imagePath = next
     }
     imageVersion += 1
-    if (previewOpen && typeof markCanvas !== "undefined" && markCanvas) {
+    if (typeof markCanvas !== "undefined" && markCanvas) {
       Qt.callLater(function() { markCanvas.requestPaint() })
     }
   }
@@ -2412,6 +2409,7 @@ Item {
     imageZoom = 1.0
     if (typeof markCanvas !== "undefined" && markCanvas) markCanvas.requestPaint()
 
+    var appliedSticky = activeTurnSticky
     var hadProviderTurn = answer !== "" || note !== "" || chatHistory.length > 0 || lastPromptSent !== "" || inflight !== "" || busy || errorText !== ""
     if (!hadProviderTurn && !autosend) {
       pendingEditedShot = true
@@ -2429,6 +2427,7 @@ Item {
           text: answer,
           model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
           handoffFrom: handoffFromLabel,
+          sticky: activeTurnSticky,
           blocks: answerBlocks.length > 0 ? answerBlocks : parseMarkdownBlocks(answer)
         })
       }
@@ -2459,7 +2458,7 @@ Item {
       if (prior.indexOf("edited and saved shot.png") < 0) {
         prior = prior !== "" ? (prior + "\n\n" + editNotice) : editNotice
       }
-      launch("user", follow, prior, img)
+      launch("user", follow, prior, img, appliedSticky)
       Qt.callLater(root.scrollToBottom)
     } else if (autosend || minimalMode) {
       answer = ""
@@ -2522,7 +2521,7 @@ Item {
     closeWindow()
   }
 
-  function launch(mode, follow, prior, imageOverride) {
+  function launch(mode, follow, prior, imageOverride, appliedSticky) {
     if (cropProc.running || cropNorm !== null) return
     var image = imageOverride || imagePath
     if (!image || blockHiddenActiveProvider()) return
@@ -2577,6 +2576,7 @@ Item {
       cmd.push(String(prior || "").substring(0, 14000))
     }
     activeTurnModelLabel = producerName + " " + modelLabel
+    activeTurnSticky = appliedSticky || ""
     var job = { cmd: cmd, gen: gen, mode: mode }
     if (askProc.running) {
       askStop = true
@@ -2601,7 +2601,7 @@ Item {
     if (cropProc.running || cropNorm !== null) return
     var sticky = String(stickyPrompt || "").replace(/^\s+|\s+$/g, "")
     if (sticky.length > 0) {
-      launch("user", sticky, "", imageOverride || "")
+      launch("user", sticky, "", imageOverride || "", sticky)
     } else {
       startRead(imageOverride || "")
     }
@@ -2626,7 +2626,7 @@ Item {
         question = activeGhostSuggestion
       }
     }
-    if (question.length > 0 && sticky.length > 0 && question.toLowerCase() !== sticky.toLowerCase() && question.toLowerCase().indexOf(sticky.toLowerCase()) !== 0) {
+    if (question.length > 0 && sticky.length > 0 && question.toLowerCase() !== sticky.toLowerCase() && question.toLowerCase().indexOf(sticky.toLowerCase() + "\n") !== 0) {
       question = sticky + "\n" + question
     }
     if (question.length === 0 || !imagePath || blockHiddenActiveProvider()) return
@@ -2657,6 +2657,7 @@ Item {
         text: answer,
         model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
         handoffFrom: handoffFromLabel,
+        sticky: activeTurnSticky,
         blocks: answerBlocks
       })
     }
@@ -2706,7 +2707,7 @@ Item {
 
     var priorContext = buildPriorTranscript()
     if (priorContext === "" && note !== "") priorContext = note
-    launch("user", question, priorContext, "")
+    launch("user", question, priorContext, "", sticky)
     Qt.callLater(function() {
       if (middleScroll.contentHeight > middleScroll.height)
         middleScroll.contentY = Math.max(0, middleScroll.contentHeight - middleScroll.height)
@@ -3024,6 +3025,7 @@ Item {
     hintDismissed = false
     handoffFromLabel = ""
     activeTurnModelLabel = producerName + " " + modelLabel
+    activeTurnSticky = ""
     aiPrompts = []
     suggestionIdx = 0
     revealedActionsTurn = -2
@@ -3039,12 +3041,10 @@ Item {
 
     if (autosend && !forceWindow && given.length > 0) {
       compactChatMode = true
-      previewOpen = false
       showWindow()
       startInitialAnalyze("")
     } else {
       compactChatMode = false
-      if (given.length > 0) previewOpen = true
       showWindow()
       if (imagePath.length > 0 && autosend) {
         startInitialAnalyze("")
@@ -3441,6 +3441,7 @@ Item {
   component NavButton: Rectangle {
     id: navBtn
     property string icon: ""
+    property string markIcon: ""
     property string label: ""
     property string tip: ""
     property bool accent: false
@@ -3450,9 +3451,18 @@ Item {
     property color customColor: Commons.Color.accent
     signal pressed()
 
-    readonly property bool iconOnly: label === "" && icon !== ""
-    width: iconOnly ? root.sp(21) : (btnRow.implicitWidth + (prominent ? root.sp(12) : root.sp(8)))
-    height: prominent ? root.sp(22) : root.sp(21)
+    readonly property bool iconOnly: label === "" && (icon !== "" || markIcon !== "")
+    readonly property color ink: accent || active ? customColor : (prominent ? root.fg : root.dim)
+    width: iconOnly ? root.sp(prominent ? 28 : 21) : (btnRow.implicitWidth + (prominent ? root.sp(12) : root.sp(8)))
+    height: prominent ? root.sp(25) : root.sp(21)
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: label !== "" ? label : (tip || icon)
+    Accessible.description: tip
+    Accessible.onPressAction: pressed()
+    Keys.onSpacePressed: pressed()
+    Keys.onReturnPressed: pressed()
+    Keys.onEnterPressed: pressed()
     radius: root.sp(5)
     color: {
       if (danger && btnMouse.containsMouse) return Util.alpha(Commons.Color.urgent, 0.18)
@@ -3461,8 +3471,9 @@ Item {
       if (prominent) return btnMouse.containsMouse ? Util.alpha(root.fg, 0.14) : Util.alpha(root.fg, 0.075)
       return btnMouse.containsMouse ? root.surfaceHover : "transparent"
     }
-    border.width: (accent || active || prominent || btnMouse.containsMouse) ? 1 : 0
+    border.width: activeFocus ? 2 : ((accent || active || prominent || btnMouse.containsMouse) ? 1 : 0)
     border.color: {
+      if (activeFocus) return Commons.Color.accent
       if (danger && btnMouse.containsMouse) return Commons.Color.urgent
       if (accent || active) return Util.alpha(customColor, prominent ? 0.62 : 0.55)
       if (prominent) return btnMouse.containsMouse ? Util.alpha(root.fg, 0.42) : Util.alpha(root.fg, 0.24)
@@ -3476,6 +3487,37 @@ Item {
       id: btnRow
       anchors.centerIn: parent
       spacing: root.sp(3)
+
+      Canvas {
+        visible: navBtn.markIcon !== ""
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.sp(navBtn.prominent ? 15 : 13)
+        height: width
+        property color stroke: navBtn.ink
+        onStrokeChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.scale(width / 16, height / 16)
+          ctx.strokeStyle = stroke
+          ctx.lineWidth = 1.55
+          ctx.lineCap = "round"
+          ctx.lineJoin = "round"
+          ctx.beginPath()
+          if (navBtn.markIcon === "arrow") {
+            ctx.moveTo(3, 13); ctx.lineTo(13, 3)
+            ctx.moveTo(7, 3); ctx.lineTo(13, 3); ctx.lineTo(13, 9)
+          } else if (navBtn.markIcon === "box") {
+            ctx.rect(3, 3, 10, 10)
+          } else {
+            ctx.moveTo(4, 1); ctx.lineTo(4, 12); ctx.lineTo(15, 12)
+            ctx.moveTo(1, 4); ctx.lineTo(12, 4); ctx.lineTo(12, 15)
+          }
+          ctx.stroke()
+        }
+      }
+
       PlainText {
         visible: navBtn.icon !== ""
         anchors.verticalCenter: parent.verticalCenter
@@ -3507,6 +3549,46 @@ Item {
         root.tooltipShown = false
         navBtn.pressed()
       }
+    }
+  }
+
+  component ModelIdentity: Row {
+    id: identity
+    required property string modelText
+    spacing: root.sp(5)
+    Accessible.name: modelText
+
+    ProviderMark {
+      id: identityMark
+      anchors.verticalCenter: parent.verticalCenter
+      provider: root.turnProvider(identity.modelText)
+      size: root.sp(15)
+    }
+
+    PlainText {
+      anchors.verticalCenter: parent.verticalCenter
+      width: Math.max(0, identity.width - identityMark.width - identity.spacing)
+      text: root.turnModelName(identity.modelText)
+      color: root.fg
+      font.family: root.face
+      font.pixelSize: root.fs(Style.font.caption)
+      font.bold: true
+      elide: Text.ElideRight
+    }
+  }
+
+  component AppliedPrompt: PlainText {
+    id: applied
+    required property string prompt
+    visible: prompt !== ""
+    text: root.t("pinnedApplied") + " · " + prompt.replace(/\s+/g, " ")
+    color: root.dim
+    font.family: root.face
+    font.pixelSize: root.fs(Style.font.caption)
+    elide: Text.ElideRight
+
+    HoverHandler {
+      onHoveredChanged: root.setHover(applied, hovered, applied.prompt)
     }
   }
 
@@ -3554,12 +3636,11 @@ Item {
         readonly property int headerNeededWidth: (
           (dragGrip.visible ? dragGrip.implicitWidth + root.sp(5) : 0)
           + modelPill.naturalWidth
-          + (root.handoffFromLabel !== "" && !root.effectiveDocked ? Math.min(handoffBadge.naturalWidth, root.sp(200)) + root.sp(5) : 0)
           + (sysDebugPill.visible ? sysDebugPill.naturalWidth + root.sp(5) : 0)
           + rightHeaderRow.implicitWidth + root.sp(20) + root.pad * 2
         )
         readonly property real padEdge: root.sp(10)
-        readonly property real floatingContentHeight: topSection.implicitHeight + (!root.editing ? root.sp(8) + middleCol.implicitHeight + root.sp(8) + bottomSection.implicitHeight : 0) + root.pad * 2
+        readonly property real floatingContentHeight: topSection.implicitHeight + (!root.editing ? root.sp(8) + shotSection.implicitHeight + dock.implicitHeight + root.sp(12) + bottomSection.implicitHeight : 0) + root.pad * 2
         width: {
           var maxW = Math.max(root.sp(320), winRoot.width - root.sp(24))
           if (root.editing) return Math.min(maxW, root.sp(420))
@@ -3685,7 +3766,7 @@ Item {
               // Sleek Model Selector Button (lightweight pill)
               Rectangle {
                 id: modelPill
-                readonly property real naturalWidth: modelPillText.implicitWidth + (modelPulseDot.visible ? modelPulseDot.width + root.sp(4) : 0) + root.sp(10)
+                readonly property real naturalWidth: modelPillText.implicitWidth + root.sp(19) + root.sp(10)
                 readonly property real maxWidth: Math.max(root.sp(76), leftHeaderRow.width - (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0) - (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0))
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(naturalWidth, maxWidth)
@@ -3705,27 +3786,18 @@ Item {
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: root.sp(4)
 
-                  Rectangle {
-                    id: modelPulseDot
-                    visible: root.stage === "analysing"
+                  ProviderMark {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: root.sp(5)
-                    height: root.sp(5)
-                    radius: width / 2
-                    color: Commons.Color.accent
-                    SequentialAnimation on opacity {
-                      running: root.stage === "analysing" && !root.paused && Style.duration(100) > 0
-                      loops: Animation.Infinite
-                      NumberAnimation { from: 1.0; to: 0.35; duration: Style.duration(650); easing.type: Easing.InOutSine }
-                      NumberAnimation { from: 0.35; to: 1.0; duration: Style.duration(650); easing.type: Easing.InOutSine }
-                    }
+                    provider: root.producerKind
+                    size: root.sp(15)
                   }
 
                   PlainText {
                     id: modelPillText
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, modelBadgeRow.width - (modelPulseDot.visible ? modelPulseDot.width + modelBadgeRow.spacing : 0))
-                    text: root.producerName + " · " + root.modelLabel + " ▾"
+                    width: Math.max(0, modelBadgeRow.width - root.sp(19))
+                    text: root.modelLabel + " ▾"
+                    Accessible.name: root.producerName + " " + root.modelLabel
                     color: root.fg
                     font.family: root.face
                     font.pixelSize: root.fs(Style.font.caption)
@@ -3750,50 +3822,13 @@ Item {
                         root.historyDrawerOpen = false
                         root.screenshotsDrawerOpen = false
                         root.promptsDrawerOpen = false
+                        modelPickerList.currentIndex = root.readyHudModels.length > 0 ? 0 : -1
+                        modelPickerList.forceActiveFocus()
+                      } else {
+                        root.focusField()
                       }
                     }
                   }
-                }
-              }
-
-              // Subtle Handoff Badge when Turn 2 automatically delegated to a specialist AI (shown in header when floating/fullscreen and space permits)
-              Rectangle {
-                id: handoffBadge
-                readonly property real naturalWidth: handoffLbl.implicitWidth + root.sp(8)
-                readonly property real usedWidth: (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0)
-                  + modelPill.width + leftHeaderRow.spacing
-                  + (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0)
-                readonly property real availWidth: Math.max(0, leftHeaderRow.width - usedWidth)
-                visible: root.handoffFromLabel !== "" && !root.effectiveDocked && availWidth >= root.sp(48)
-                anchors.verticalCenter: parent.verticalCenter
-                width: visible ? Math.min(naturalWidth, availWidth) : 0
-                height: root.sp(21)
-                radius: root.sp(5)
-                color: Util.alpha(Commons.Color.accent, 0.10)
-                border.width: 1
-                border.color: Util.alpha(Commons.Color.accent, 0.35)
-                clip: true
-
-                PlainText {
-                  id: handoffLbl
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.leftMargin: root.sp(4)
-                  anchors.rightMargin: root.sp(4)
-                  text: root.t("handoffFrom") + " " + root.handoffFromLabel
-                  color: Commons.Color.accent
-                  font.family: root.face
-                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                  font.bold: true
-                  elide: Text.ElideRight
-                }
-
-                MouseArea {
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  acceptedButtons: Qt.NoButton
-                  onContainsMouseChanged: root.setHover(handoffBadge, containsMouse, handoffLbl.text)
                 }
               }
 
@@ -3915,28 +3950,6 @@ Item {
                 }
               }
 
-              NavButton {
-                icon: "◫"
-                label: root.previewOpen ? root.t("hideImgShort") : root.t("image")
-                tip: root.t("tipImage")
-                prominent: true
-                active: root.previewOpen
-                onPressed: {
-                  root.previewOpen = !root.previewOpen
-                  if (root.previewOpen) root.compactChatMode = false
-                }
-              }
-
-              NavButton {
-                icon: "✎"
-                label: "Edit"
-                tip: root.t("tipOmasnap")
-                prominent: true
-                accent: true
-                customColor: Commons.Color.accent
-                onPressed: root.beginEdit()
-              }
-
               // Clean 1px visual divider between actions and window chrome
               Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
@@ -3983,384 +3996,117 @@ Item {
             }
           }
 
-          // 1b. INLINE SMART MODEL & AGENT PICKER DRAWER (with provider remove/restore)
           Rectangle {
             id: modelPickerDrawer
             visible: !root.editing && root.modelPickerOpen
             width: parent.width
-            height: visible ? (pickerCol.implicitHeight + root.sp(12)) : 0
+            height: visible ? pickerCol.implicitHeight + root.sp(12) : 0
             radius: root.sp(8)
             color: root.surface
             border.width: 1
-            border.color: Util.alpha(root.line, 0.65)
+            border.color: root.line
             clip: true
 
             Column {
               id: pickerCol
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.top: parent.top
-              anchors.margins: root.sp(6)
-              spacing: root.sp(6)
+              width: parent.width - root.sp(12)
+              x: root.sp(6)
+              y: root.sp(6)
+              spacing: root.sp(4)
 
-              // Header: Title + Dynamic Vendor Filter Tabs (hover/right-click to remove) + Add Model button
-              Item {
-                width: parent.width
-                height: Math.max(pickerTitleRow.implicitHeight, addModelToggleBtn.height)
-
-                Flow {
-                  id: pickerTitleRow
-                  anchors.left: parent.left
-                  anchors.right: addModelToggleBtn.left
-                  anchors.rightMargin: root.sp(6)
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: root.sp(4)
-
-                  PlainText {
-                    height: root.sp(18)
-                    verticalAlignment: Text.AlignVCenter
-                    text: "✦ " + (root.activeLang === "no" ? "Modeller" : "Models")
-                    color: root.fg
-                    font.family: root.face
-                    font.pixelSize: root.fs(Style.font.caption)
-                    font.bold: true
-                  }
-
-                  Repeater {
-                    model: root.visibleProviderTabs
-                    delegate: Rectangle {
-                      required property var modelData
-                      readonly property bool active: root.modelPickerVendorFilter === modelData.id
-                      readonly property bool removable: modelData.id !== "all"
-                      width: tabInnerRow.implicitWidth + root.sp(10)
-                      height: root.sp(18)
-                      radius: root.sp(4)
-                      color: active ? Util.alpha(Commons.Color.accent, 0.20) : (tabMouse.containsMouse || tabRmMouse.containsMouse ? root.surfaceHover : "transparent")
-                      border.width: active || tabMouse.containsMouse || tabRmMouse.containsMouse ? 1 : 0
-                      border.color: active ? Commons.Color.accent : Util.alpha(root.fg, 0.16)
-
-                      Row {
-                        id: tabInnerRow
-                        anchors.centerIn: parent
-                        spacing: root.sp(4)
-
-                        PlainText {
-                          anchors.verticalCenter: parent.verticalCenter
-                          text: modelData.label
-                          color: active ? Commons.Color.accent : root.dim
-                          font.family: root.face
-                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                          font.bold: active
-                        }
-
-                        PlainText {
-                          id: tabRmLbl
-                          visible: removable
-                          anchors.verticalCenter: parent.verticalCenter
-                          text: "×"
-                          color: tabRmMouse.containsMouse ? Commons.Color.urgent : root.dim
-                          opacity: (active || tabMouse.containsMouse || tabRmMouse.containsMouse) ? 1.0 : 0.48
-                          font.family: root.face
-                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                          font.bold: true
-                        }
-                      }
-
-                      MouseArea {
-                        id: tabMouse
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        anchors.right: removable ? tabRmArea.left : parent.right
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: function(mouse) {
-                          if (mouse.button === Qt.RightButton && removable) {
-                            root.setProviderHidden(modelData.id, true)
-                          } else {
-                            root.modelPickerVendorFilter = modelData.id
-                          }
-                        }
-                      }
-
-                      Item {
-                        id: tabRmArea
-                        visible: removable
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        width: root.sp(14)
-
-                        MouseArea {
-                          id: tabRmMouse
-                          anchors.fill: parent
-                          hoverEnabled: true
-                          cursorShape: Qt.PointingHandCursor
-                          onContainsMouseChanged: root.setHover(tabRmArea, containsMouse, root.t("hideProvider") + " (" + modelData.label + ")")
-                          onClicked: {
-                            root.clearHover()
-                            root.setProviderHidden(modelData.id, true)
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-
-                Rectangle {
-                  id: addModelToggleBtn
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: addBtnTxt.implicitWidth + root.sp(8)
-                  height: root.sp(18)
-                  radius: root.sp(4)
-                  color: root.modelPickerAddOpen ? Util.alpha(Commons.Color.accent, 0.2) : (addBtnMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.04))
-                  border.width: 1
-                  border.color: root.modelPickerAddOpen ? Commons.Color.accent : Util.alpha(root.fg, 0.10)
-
-                  PlainText {
-                    id: addBtnTxt
-                    anchors.centerIn: parent
-                    text: root.modelPickerAddOpen ? "✕" : "+ " + (root.activeLang === "no" ? "Legg til" : "Add")
-                    color: root.modelPickerAddOpen ? Commons.Color.accent : root.fg
-                    font.family: root.face
-                    font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                  }
-
-                  MouseArea {
-                    id: addBtnMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.modelPickerAddOpen = !root.modelPickerAddOpen
-                  }
-                }
-              }
-
-              // Expandable form to add a custom model
-              Rectangle {
-                visible: root.modelPickerAddOpen
-                width: parent.width
-                height: visible ? root.sp(28) : 0
-                radius: root.sp(5)
-                color: Util.alpha(root.fg, 0.03)
-                border.width: 1
-                border.color: Util.alpha(root.fg, 0.1)
-
-                Row {
-                  anchors.fill: parent
-                  anchors.margins: root.sp(3)
-                  spacing: root.sp(5)
-
-                  Rectangle {
-                    width: root.sp(72)
-                    height: parent.height
-                    radius: root.sp(4)
-                    color: root.surfaceHover
-                    border.width: 1
-                    border.color: Util.alpha(root.fg, 0.14)
-
-                    PlainText {
-                      anchors.centerIn: parent
-                      text: root.modelPickerNewVendor.toUpperCase()
-                      color: Commons.Color.accent
-                      font.family: root.face
-                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                      font.bold: true
-                    }
-
-                    MouseArea {
-                      anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: {
-                        var vlist = []
-                        for (var vi = 0; vi < root.visibleProviderTabs.length; vi++) {
-                          if (root.visibleProviderTabs[vi].id !== "all") vlist.push(root.visibleProviderTabs[vi].id)
-                        }
-                        if (vlist.length === 0) vlist = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
-                        var idx = vlist.indexOf(root.modelPickerNewVendor)
-                        root.modelPickerNewVendor = vlist[(idx + 1) % vlist.length]
-                      }
-                    }
-                  }
-
-                  Rectangle {
-                    width: Math.max(root.sp(70), parent.width - root.sp(136))
-                    height: parent.height
-                    radius: root.sp(4)
-                    color: root.surface
-                    border.width: 1
-                    border.color: newModelInput.activeFocus ? Commons.Color.accent : Util.alpha(root.fg, 0.14)
-
-                    TextInput {
-                      id: newModelInput
-                      anchors.fill: parent
-                      anchors.leftMargin: root.sp(6)
-                      anchors.rightMargin: root.sp(6)
-                      verticalAlignment: TextInput.AlignVCenter
-                      color: root.fg
-                      font.family: root.face
-                      font.pixelSize: root.fs(Style.font.caption)
-                      clip: true
-                      text: root.modelPickerNewId
-                      onTextChanged: root.modelPickerNewId = text
-                      onAccepted: addBtnAction.trigger()
-
-                      PlainText {
-                        anchors.fill: parent
-                        verticalAlignment: Text.AlignVCenter
-                        text: root.activeLang === "no" ? "Modell-ID…" : "Model ID…"
-                        color: root.dim
-                        font.family: root.face
-                        font.pixelSize: root.fs(Style.font.caption)
-                        visible: newModelInput.text.length === 0 && !newModelInput.activeFocus
-                      }
-                    }
-                  }
-
-                  Rectangle {
-                    id: addBtnAction
-                    function trigger() {
-                      if (root.modelPickerNewId.replace(/^\s+|\s+$/g, "").length > 0) {
-                        root.addCustomModel(root.modelPickerNewVendor, root.modelPickerNewId, root.modelPickerNewId)
-                        root.modelPickerNewId = ""
-                        root.modelPickerAddOpen = false
-                      }
-                    }
-                    width: root.sp(52)
-                    height: parent.height
-                    radius: root.sp(4)
-                    color: Commons.Color.accent
-
-                    PlainText {
-                      anchors.centerIn: parent
-                      text: root.activeLang === "no" ? "Lagre" : "Save"
-                      color: Commons.Color.background
-                      font.family: root.face
-                      font.pixelSize: root.fs(Style.font.caption)
-                      font.bold: true
-                    }
-
-                    MouseArea {
-                      anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: addBtnAction.trigger()
-                    }
-                  }
-                }
-              }
-
-              // Filtered model list
               PlainText {
-                visible: root.activeModelIndices().length === 0
+                text: root.activeLang === "no" ? "Klare modeller" : "Ready models"
+                leftPadding: root.sp(5)
+                color: root.dim
+                font.family: root.face
+                font.pixelSize: root.fs(Style.font.caption)
+              }
+
+              PlainText {
+                visible: root.readyHudModels.length === 0
                 width: parent.width
-                text: root.t("noVisibleModels")
+                text: root.t("setupProvider")
                 color: root.dim
                 font.family: root.face
                 font.pixelSize: root.fs(Style.font.caption)
                 wrapMode: Text.WordWrap
               }
 
-              Flow {
+              ListView {
+                id: modelPickerList
+                visible: count > 0
                 width: parent.width
-                spacing: root.sp(4)
+                height: Math.min(count, 5) * root.sp(30)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                keyNavigationEnabled: true
+                model: root.modelPickerOpen ? root.readyHudModels : []
 
-                Repeater {
-                  model: root.modelChoices
-                  delegate: Rectangle {
-                    required property var modelData
-                    required property int index
-                    readonly property bool ready: root.isModelReady(modelData)
-                    readonly property bool selected: root.model === modelData.id
-                    readonly property bool matchesFilter: root.modelPickerVendorFilter === "all" ||
-                                                          String(modelData.vendorKey || "").toLowerCase() === root.modelPickerVendorFilter ||
-                                                          (root.modelPickerVendorFilter === "anthropic" && String(modelData.vendor || "").toLowerCase().indexOf("claude") !== -1)
-                    visible: ready && matchesFilter
-                    width: visible ? mpRow.implicitWidth + root.sp(10) : 0
-                    height: visible ? root.sp(22) : 0
-                    radius: root.sp(5)
-                    color: selected ? Util.alpha(Commons.Color.accent, 0.18) : (mpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                    border.width: 1
-                    border.color: selected ? Commons.Color.accent : (mpMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.07))
+                function choose(modelIndex) {
+                  if (modelIndex === undefined) return
+                  root.pickModelAt(modelIndex)
+                  root.modelPickerOpen = false
+                  root.focusField()
+                }
 
-                    Row {
-                      id: mpRow
-                      anchors.centerIn: parent
-                      spacing: root.sp(4)
+                Keys.onReturnPressed: choose(root.readyHudModels[currentIndex])
+                Keys.onEnterPressed: choose(root.readyHudModels[currentIndex])
+                Keys.onEscapePressed: root.handleEscape()
 
-                      PlainText {
-                        text: (selected ? "● " : "") + modelData.vendor + " · " + modelData.label + (modelData.reasoning ? " 🧠" : "")
-                        color: selected ? Commons.Color.accent : root.fg
-                        font.family: root.face
-                        font.pixelSize: root.fs(Style.font.caption)
-                        font.bold: selected
-                      }
+                delegate: Rectangle {
+                  id: readyModelRow
+                  required property int modelData
+                  readonly property var choice: root.modelChoices[modelData]
+                  readonly property bool selected: root.model === choice.id
+                  width: modelPickerList.width
+                  height: root.sp(30)
+                  radius: root.sp(5)
+                  color: ListView.isCurrentItem || readyMouse.containsMouse ? root.surfaceHover
+                    : (selected ? root.surfaceActive : "transparent")
+                  Accessible.role: Accessible.Button
+                  Accessible.name: root.providerDisplayLabel(choice.vendorKey) + " " + choice.label
+                  Accessible.onPressAction: modelPickerList.choose(modelData)
 
-                      PlainText {
-                        visible: modelData.custom === true
-                        text: "★"
-                        color: Commons.Color.accent
-                        font.pixelSize: Math.max(8, root.fs(Style.font.caption) - 2)
-                      }
-                    }
-
-                    MouseArea {
-                      id: mpMouse
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: {
-                        root.pickModelAt(index)
-                        root.modelPickerOpen = false
-                      }
-                    }
+                  ProviderMark {
+                    id: readyBadge
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.sp(5)
+                    anchors.verticalCenter: parent.verticalCenter
+                    provider: readyModelRow.choice.vendorKey
+                    size: root.sp(17)
                   }
-                }
-              }
 
-              // Restore removed providers row (only shown when user has removed/hidden at least one provider)
-              Flow {
-                visible: root.hiddenProviders.length > 0
-                width: parent.width
-                spacing: root.sp(4)
+                  PlainText {
+                    anchors.left: readyBadge.right
+                    anchors.leftMargin: root.sp(6)
+                    anchors.right: readyCheck.left
+                    anchors.rightMargin: root.sp(4)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: readyModelRow.choice.label
+                    color: readyModelRow.selected ? Commons.Color.accent : root.fg
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.body)
+                    font.bold: readyModelRow.selected
+                    elide: Text.ElideRight
+                  }
 
-                PlainText {
-                  height: root.sp(18)
-                  verticalAlignment: Text.AlignVCenter
-                  text: root.t("restoreProviders")
-                  color: root.dim
-                  font.family: root.face
-                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                }
+                  PlainText {
+                    id: readyCheck
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.sp(6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: readyModelRow.selected ? "✓" : ""
+                    color: Commons.Color.accent
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.body)
+                  }
 
-                Repeater {
-                  model: root.hiddenProviders
-                  delegate: Rectangle {
-                    required property string modelData
-                    width: restProvLbl.implicitWidth + root.sp(10)
-                    height: root.sp(18)
-                    radius: root.sp(4)
-                    color: restProvMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.18) : Util.alpha(root.fg, 0.03)
-                    border.width: 1
-                    border.color: restProvMouse.containsMouse ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
-
-                    PlainText {
-                      id: restProvLbl
-                      anchors.centerIn: parent
-                      text: "+ " + root.providerDisplayLabel(modelData)
-                      color: restProvMouse.containsMouse ? Commons.Color.accent : root.dim
-                      font.family: root.face
-                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                    }
-
-                    MouseArea {
-                      id: restProvMouse
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: root.setProviderHidden(modelData, false)
-                    }
+                  MouseArea {
+                    id: readyMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: modelPickerList.choose(readyModelRow.modelData)
                   }
                 }
               }
@@ -4578,90 +4324,69 @@ Item {
                 }
               }
 
-              Flow {
-                visible: root.customPrompts.length > 0
+              ListView {
                 width: parent.width
-                spacing: root.sp(4)
+                height: Math.min(count, 4) * root.sp(31)
+                visible: count > 0
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.customPrompts
 
-                Repeater {
-                  model: root.customPrompts
-                  delegate: Rectangle {
-                    required property string modelData
-                    readonly property bool isSticky: root.stickyPrompt === modelData
-                    width: Math.min(promptsDrawerCol.width, pDrawerRow.implicitWidth + root.sp(10))
-                    height: root.sp(22)
-                    radius: root.sp(5)
-                    color: isSticky ? Util.alpha(Commons.Color.accent, 0.18) : (pUseMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                    border.width: 1
-                    border.color: isSticky ? Commons.Color.accent : Util.alpha(root.fg, 0.10)
+                delegate: Rectangle {
+                  id: promptRow
+                  required property string modelData
+                  readonly property bool pinned: root.stickyPrompt === modelData
+                  width: ListView.view.width
+                  height: root.sp(31)
+                  radius: root.sp(5)
+                  color: pinned ? root.surfaceActive : "transparent"
 
-                    Row {
-                      id: pDrawerRow
-                      anchors.centerIn: parent
-                      spacing: root.sp(4)
+                  PlainText {
+                    id: savedPromptText
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.sp(6)
+                    anchors.right: promptControls.left
+                    anchors.rightMargin: root.sp(5)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: promptRow.modelData
+                    color: promptRow.pinned ? Commons.Color.accent : root.fg
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+                    elide: Text.ElideRight
 
-                      PlainText {
-                        id: pStickIcon
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: isSticky ? "●" : "○"
-                        color: isSticky ? Commons.Color.accent : root.dim
-                        font.family: root.face
-                        font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                        MouseArea {
-                          anchors.fill: parent
-                          anchors.margins: -3
-                          cursorShape: Qt.PointingHandCursor
-                          onClicked: root.toggleStickyPrompt(modelData)
-                        }
-                      }
+                    HoverHandler {
+                      onHoveredChanged: root.setHover(savedPromptText, hovered, savedPromptText.text)
+                    }
+                  }
 
-                      PlainText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, Math.max(root.sp(40), promptsDrawerCol.width - root.sp(44)))
-                        text: modelData
-                        color: isSticky ? Commons.Color.accent : root.fg
-                        font.family: root.face
-                        font.pixelSize: root.fs(Style.font.caption)
-                        font.bold: isSticky
-                        elide: Text.ElideRight
-                      }
+                  Row {
+                    id: promptControls
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.sp(3)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.sp(3)
 
-                      PlainText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "×"
-                        color: pRmMouse.containsMouse ? Commons.Color.urgent : root.dim
-                        font.family: root.face
-                        font.pixelSize: root.fs(Style.font.caption)
-                        MouseArea {
-                          id: pRmMouse
-                          anchors.fill: parent
-                          anchors.margins: -3
-                          hoverEnabled: true
-                          cursorShape: Qt.PointingHandCursor
-                          onClicked: root.removeCustomPrompt(modelData)
-                        }
+                    NavButton {
+                      label: root.activeLang === "no" ? "Sett inn" : "Insert"
+                      onPressed: {
+                        root.usePrompt(promptRow.modelData)
+                        root.promptsDrawerOpen = false
                       }
                     }
 
-                    MouseArea {
-                      id: pUseMouse
-                      anchors.left: parent.left
-                      anchors.leftMargin: root.sp(16)
-                      anchors.right: parent.right
-                      anchors.rightMargin: root.sp(16)
-                      anchors.top: parent.top
-                      anchors.bottom: parent.bottom
-                      hoverEnabled: true
-                      acceptedButtons: Qt.LeftButton | Qt.RightButton
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: function(mouse) {
-                        if (mouse.button === Qt.RightButton) {
-                          root.toggleStickyPrompt(modelData)
-                        } else {
-                          root.usePrompt(modelData)
-                          root.promptsDrawerOpen = false
-                        }
-                      }
+                    NavButton {
+                      label: promptRow.pinned ? (root.activeLang === "no" ? "Festet" : "Pinned")
+                        : (root.activeLang === "no" ? "Fest" : "Pin")
+                      active: promptRow.pinned
+                      tip: promptRow.pinned ? root.t("unpinPrompt") : root.t("tipStickyBtn")
+                      onPressed: root.toggleStickyPrompt(promptRow.modelData)
+                    }
+
+                    NavButton {
+                      icon: "×"
+                      danger: true
+                      tip: root.activeLang === "no" ? "Slett lagret prompt" : "Delete saved prompt"
+                      onPressed: root.removeCustomPrompt(promptRow.modelData)
                     }
                   }
                 }
@@ -4960,9 +4685,8 @@ Item {
           }
         }
 
-        // MIDDLE SCROLLABLE CONTENT (Preview + Chat Thread + Latest Answer)
-        Flickable {
-          id: middleScroll
+        Rectangle {
+          id: conversationSurface
           visible: !root.editing
           anchors.left: parent.left
           anchors.right: parent.right
@@ -4972,68 +4696,33 @@ Item {
           anchors.rightMargin: root.pad
           anchors.topMargin: root.sp(6)
           anchors.bottomMargin: root.sp(4)
-          contentWidth: width
-          contentHeight: middleCol.implicitHeight
+          radius: root.sp(8)
+          color: root.surface
+          border.width: 1
+          border.color: root.line
           clip: true
-          boundsBehavior: Flickable.StopAtBounds
-          interactive: false
-
-          WheelHandler {
-            id: middleWheel
-            enabled: middleScroll.contentHeight > middleScroll.height + 1
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: function(event) {
-              if ((event.modifiers & Qt.ControlModifier) !== 0) {
-                event.accepted = false
-                return
-              }
-              var maxY = Math.max(0, middleScroll.contentHeight - middleScroll.height)
-              if (maxY <= 0) {
-                event.accepted = false
-                return
-              }
-              var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y * 0.55)
-              if (dy === 0) {
-                event.accepted = false
-                return
-              }
-              middleScroll.contentY = Math.max(0, Math.min(maxY, middleScroll.contentY - dy))
-              event.accepted = true
-            }
-          }
 
           Column {
-            id: middleCol
-            width: middleScroll.width
-            spacing: root.sp(7)
-            onImplicitHeightChanged: {
-              if (root.chatHistory.length > 0 || root.stage === "analysing") {
-                Qt.callLater(root.scrollToBottom)
-              }
-            }
+            id: shotSection
+            width: parent.width
+            spacing: 0
 
             // 3. PREVIEW & DEDICATED INLINE ANNOTATION BAR (autoscaled, never covers screenshot)
             Rectangle {
               id: frame
               width: parent.width
-              visible: root.previewOpen && root.imagePath !== "" && !root.editing
+              visible: root.imagePath !== "" && !root.editing
               height: {
                 if (!visible) return 0
-                if (root.customPreviewHeight > 0) {
-                  var maxH = root.fullscreen || root.effectiveDocked
-                    ? Math.max(root.sp(200), Math.floor(middleScroll.height - root.sp(52)))
-                    : Math.max(root.sp(260), Math.round(winRoot.height * 0.60))
-                  return Math.max(root.sp(130), Math.min(maxH, Math.round(root.customPreviewHeight)))
-                }
-                if (root.fullscreen && dock.implicitHeight === 0) {
-                  return Math.max(root.sp(240), Math.floor(middleScroll.height - root.sp(12)))
-                }
-                return Math.max(root.sp(140), Math.min(root.sp(225), Math.round(winRoot.height * 0.22)))
+                var freeHeight = winRoot.height - topSection.implicitHeight
+                  - bottomSection.implicitHeight - root.pad * 2 - root.sp(85)
+                var maxHeight = Math.max(root.sp(65), Math.min(freeHeight, winRoot.height * 0.49))
+                var ideal = root.customPreviewHeight > 0 ? root.customPreviewHeight
+                  : Math.max(root.sp(140), Math.min(root.sp(225), winRoot.height * 0.22))
+                return Math.min(maxHeight, ideal)
               }
               radius: root.sp(7)
               color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.48)
-              border.width: 1
-              border.color: Util.alpha(root.fg, 0.06)
               clip: true
 
               // Steady slim top bar for Zoom + Pan / Arrow / Box / Crop / Undo / Clear
@@ -5097,17 +4786,25 @@ Item {
                   Repeater {
                     model: [
                       { id: "arrow", key: "arrow", tipKey: "tipArrow" },
-                      { id: "box",   key: "box",   tipKey: "tipBox" },
-                      { id: "crop",  key: "crop",  tipKey: "tipCrop" }
+                      { id: "box", key: "box", tipKey: "tipBox" },
+                      { id: "crop", key: "crop", tipKey: "tipCrop" }
                     ]
                     delegate: NavButton {
                       required property var modelData
-                      icon: ""
-                      label: root.t(modelData.key)
-                      tip: root.t(modelData.tipKey)
+                      markIcon: modelData.id
+                      tip: root.t(modelData.key) + " · " + root.t(modelData.tipKey)
+                      prominent: modelData.id === "crop"
+                      accent: modelData.id === "crop"
                       active: root.tool === modelData.id
                       onPressed: root.tool = modelData.id
                     }
+                  }
+
+                  NavButton {
+                    icon: "✎"
+                    label: root.activeLang === "no" ? "Rediger" : "Edit"
+                    tip: root.t("tipOmasnap")
+                    onPressed: root.beginEdit()
                   }
 
                   NavButton {
@@ -5218,9 +4915,6 @@ Item {
 
                     Connections {
                       target: root
-                      function onPreviewOpenChanged() {
-                        if (root.previewOpen) Qt.callLater(function() { markCanvas.requestPaint() })
-                      }
                       function onImageZoomChanged() {
                         Qt.callLater(function() { markCanvas.requestPaint() })
                       }
@@ -5266,7 +4960,7 @@ Item {
 
                     MouseArea {
                       id: drawMouse
-                      enabled: root.previewOpen && root.tool !== "pan"
+                      enabled: root.tool !== "pan"
                       anchors.fill: shot
                       cursorShape: panning ? Qt.ClosedHandCursor : Qt.CrossCursor
                       acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
@@ -5383,12 +5077,55 @@ Item {
               }
             }
 
+          }
+
+          Flickable {
+            id: middleScroll
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: shotSection.bottom
+            anchors.bottom: parent.bottom
+            anchors.margins: root.sp(5)
+            contentWidth: width
+            contentHeight: dock.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: false
+
+          WheelHandler {
+            id: middleWheel
+            enabled: middleScroll.contentHeight > middleScroll.height + 1
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(event) {
+              if ((event.modifiers & Qt.ControlModifier) !== 0) {
+                event.accepted = false
+                return
+              }
+              var maxY = Math.max(0, middleScroll.contentHeight - middleScroll.height)
+              if (maxY <= 0) {
+                event.accepted = false
+                return
+              }
+              var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y * 0.55)
+              if (dy === 0) {
+                event.accepted = false
+                return
+              }
+              middleScroll.contentY = Math.max(0, Math.min(maxY, middleScroll.contentY - dy))
+              event.accepted = true
+            }
+          }
+
           // 5. DOCK: MULTI-TURN CHAT THREAD, MINIMAL TYPING INDICATOR & LATEST ANSWER
           Column {
             id: dock
-            visible: !root.editing
-            width: parent.width
+            width: middleScroll.width
             spacing: root.sp(6)
+            onImplicitHeightChanged: {
+              if (root.chatHistory.length > 0 || root.stage === "analysing") {
+                Qt.callLater(root.scrollToBottom)
+              }
+            }
 
             // Past messages in the current screenshot conversation thread
             Repeater {
@@ -5508,19 +5245,6 @@ Item {
                     }
                   }
 
-                  MouseArea {
-                    id: shotBubbleMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                      if (modelData.imagePath) {
-                        root.imagePath = String(modelData.imagePath)
-                        root.previewOpen = true
-                        root.compactChatMode = false
-                      }
-                    }
-                  }
                 }
 
                 // Left-aligned Past Assistant Turn Card (Select/Save/Copy hidden behind message, pop up on click)
@@ -5550,52 +5274,24 @@ Item {
                     width: parent.width - root.sp(18)
                     spacing: root.sp(4)
 
-                    Item {
-                      id: pastAiHeaderRow
-                      readonly property bool hasHandoff: (modelData.handoffFrom || "") !== ""
-                      readonly property string handoffFullText: root.t("handoffFrom") + " " + (modelData.handoffFrom || "")
-                      readonly property bool handoffInline: hasHandoff && (pastAiModelLbl.implicitWidth + root.sp(5) + pastAiHandoffInline.implicitWidth) <= pastAiHeaderLeft.width
+                    ModelIdentity {
                       width: parent.width
-                      height: root.sp(18)
-
-                      Row {
-                        id: pastAiHeaderLeft
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: root.sp(5)
-                        clip: true
-                        PlainText {
-                          id: pastAiModelLbl
-                          anchors.verticalCenter: parent.verticalCenter
-                          width: Math.min(implicitWidth, pastAiHeaderLeft.width)
-                          text: modelData.model || (root.producerName + " " + root.modelLabel)
-                          color: root.dim
-                          font.family: root.face
-                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                          font.bold: true
-                          elide: Text.ElideRight
-                        }
-                        PlainText {
-                          id: pastAiHandoffInline
-                          visible: pastAiHeaderRow.handoffInline
-                          anchors.verticalCenter: parent.verticalCenter
-                          text: "· " + pastAiHeaderRow.handoffFullText
-                          color: Commons.Color.accent
-                          font.family: root.face
-                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                        }
-                      }
+                      modelText: modelData.model || (root.producerName + " " + root.modelLabel)
                     }
 
                     PlainText {
-                      visible: pastAiHeaderRow.hasHandoff && !pastAiHeaderRow.handoffInline
+                      visible: (modelData.handoffFrom || "") !== ""
                       width: parent.width
-                      text: "↳ " + pastAiHeaderRow.handoffFullText
-                      color: Commons.Color.accent
+                      text: root.t("handoffFrom") + " " + modelData.handoffFrom
+                      color: root.dim
                       font.family: root.face
-                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                      wrapMode: Text.Wrap
+                      font.pixelSize: root.fs(Style.font.caption)
+                      elide: Text.ElideRight
+                    }
+
+                    AppliedPrompt {
+                      width: parent.width
+                      prompt: modelData.sticky || ""
                     }
 
                     Repeater {
@@ -5773,6 +5469,51 @@ Item {
               }
             }
 
+            Rectangle {
+              id: handoffNotice
+              visible: root.handoffFromLabel !== ""
+              width: parent.width
+              height: root.sp(29)
+              radius: root.sp(5)
+              color: root.surfaceActive
+
+              PlainText {
+                id: handoffNoticeText
+                anchors.left: parent.left
+                anchors.leftMargin: root.sp(7)
+                anchors.right: handoffOffButton.visible ? handoffOffButton.left : parent.right
+                anchors.rightMargin: root.sp(5)
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.t("handoffFrom") + " " + root.handoffFromLabel
+                  + " → " + root.turnModelName(root.activeTurnModelLabel)
+                color: root.fg
+                font.family: root.face
+                font.pixelSize: root.fs(Style.font.caption)
+                elide: Text.ElideRight
+
+                HoverHandler {
+                  onHoveredChanged: root.setHover(handoffNoticeText, hovered, handoffNoticeText.text)
+                }
+              }
+
+              NavButton {
+                id: handoffOffButton
+                visible: root.autoDelegate
+                anchors.right: parent.right
+                anchors.rightMargin: root.sp(4)
+                anchors.verticalCenter: parent.verticalCenter
+                label: root.t("disableHandoff")
+                tip: root.activeLang === "no" ? "Behold denne modellen i oppfølginger." : "Keep this model for future follow-ups."
+                onPressed: root.pickAutoDelegate(false)
+              }
+            }
+
+            AppliedPrompt {
+              width: parent.width
+              visible: root.stage === "analysing" && root.answer === "" && prompt !== ""
+              prompt: root.activeTurnSticky
+            }
+
             // Calm, minimal chat typing bubble (only shown before first streaming token arrives)
             Rectangle {
               visible: root.stage === "analysing" && root.answer === ""
@@ -5932,26 +5673,30 @@ Item {
                 width: parent.width - root.sp(18)
                 spacing: root.sp(4)
 
-                Row {
+                Item {
                   width: parent.width
-                  spacing: root.sp(5)
-                  clip: true
+                  height: root.sp(23)
+
                   PlainText {
-                    id: liveReasonTitle
-                    text: "∴ Visual Reasoning"
+                    anchors.left: parent.left
+                    anchors.right: reasonOffButton.left
+                    anchors.rightMargin: root.sp(4)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "∴ " + root.t("hudReason")
                     color: root.colAnalysing
                     font.family: root.face
                     font.pixelSize: root.fs(Style.font.caption)
                     font.bold: true
-                  }
-                  PlainText {
-                    visible: root.stage === "analysing"
-                    width: Math.max(0, parent.width - liveReasonTitle.implicitWidth - root.sp(5))
-                    text: root.streamStep !== "" ? ("· " + root.streamStep) : "· LIVE"
-                    color: root.dim
-                    font.family: root.face
-                    font.pixelSize: root.fs(Style.font.caption)
                     elide: Text.ElideRight
+                  }
+
+                  NavButton {
+                    id: reasonOffButton
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    label: root.t("disableReason")
+                    tip: root.activeLang === "no" ? "Skjuler resonneringen og slår den av for neste forespørsel." : "Hide this reasoning and turn it off for future requests."
+                    onPressed: root.pickShowReason(false)
                   }
                 }
 
@@ -6013,53 +5758,14 @@ Item {
                 width: parent.width - root.sp(18)
                 spacing: root.sp(4)
 
-                Item {
-                  id: ansHeaderRow
-                  readonly property bool hasHandoff: root.handoffFromLabel !== ""
-                  readonly property string handoffFullText: root.t("handoffFrom") + " " + root.handoffFromLabel
-                  readonly property bool handoffInline: hasHandoff && (ansModelLbl.implicitWidth + root.sp(5) + ansHandoffInline.implicitWidth) <= ansHeaderLeft.width
+                ModelIdentity {
                   width: parent.width
-                  height: root.sp(18)
-
-                  Row {
-                    id: ansHeaderLeft
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: root.sp(5)
-                    clip: true
-
-                    PlainText {
-                      id: ansModelLbl
-                      anchors.verticalCenter: parent.verticalCenter
-                      width: Math.min(implicitWidth, ansHeaderLeft.width)
-                      text: root.activeTurnModelLabel !== "" ? root.activeTurnModelLabel : (root.producerName + " " + root.modelLabel)
-                      color: root.colSuccess
-                      font.family: root.face
-                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                      font.bold: true
-                      elide: Text.ElideRight
-                    }
-                    PlainText {
-                      id: ansHandoffInline
-                      visible: ansHeaderRow.handoffInline
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: "· " + ansHeaderRow.handoffFullText
-                      color: Commons.Color.accent
-                      font.family: root.face
-                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                    }
-                  }
+                  modelText: root.activeTurnModelLabel || (root.producerName + " " + root.modelLabel)
                 }
 
-                PlainText {
-                  visible: ansHeaderRow.hasHandoff && !ansHeaderRow.handoffInline
+                AppliedPrompt {
                   width: parent.width
-                  text: "↳ " + ansHeaderRow.handoffFullText
-                  color: Commons.Color.accent
-                  font.family: root.face
-                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                  wrapMode: Text.Wrap
+                  prompt: root.activeTurnSticky
                 }
 
                 // Structured Markdown & Syntax-Highlighted Code Blocks (100% HTML-escaped)
@@ -6521,6 +6227,48 @@ Item {
             }
           }
 
+          Rectangle {
+            id: activeStickyPill
+            visible: root.stickyPrompt !== ""
+            width: parent.width
+            height: root.sp(27)
+            radius: root.sp(6)
+            color: root.surfaceActive
+
+            PlainText {
+              id: pinnedActiveText
+              anchors.left: parent.left
+              anchors.leftMargin: root.sp(7)
+              anchors.right: clearPinned.left
+              anchors.rightMargin: root.sp(5)
+              anchors.verticalCenter: parent.verticalCenter
+              text: root.t("pinnedActive") + " · " + root.stickyPrompt.replace(/\s+/g, " ")
+              color: Commons.Color.accent
+              font.family: root.face
+              font.pixelSize: root.fs(Style.font.caption)
+              font.bold: true
+              elide: Text.ElideRight
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: root.setHover(pinnedActiveText, containsMouse, root.stickyPrompt)
+                onClicked: root.togglePromptsDrawer()
+              }
+            }
+
+            NavButton {
+              id: clearPinned
+              anchors.right: parent.right
+              anchors.rightMargin: root.sp(3)
+              anchors.verticalCenter: parent.verticalCenter
+              icon: "×"
+              tip: root.t("unpinPrompt")
+              onPressed: root.setStickyPrompt("")
+            }
+          }
+
           // 7. SLIM INPUT BAR WITH GRAY INLINE AUTO-SUGGESTIONS (Tab to accept, ↑↓ to cycle, Enter to send)
           Rectangle {
             id: inputBar
@@ -6786,84 +6534,37 @@ Item {
             }
           }
 
+          Flow {
+            width: parent.width
+            spacing: root.sp(4)
+
+            NavButton {
+              label: root.t("hudHandoff") + " · " + root.t(root.autoDelegate ? "hudOn" : "hudOff")
+              active: root.autoDelegate
+              tip: root.activeLang === "no" ? "Bytt automatisk til en passende modell ved oppfølging." : "Automatically switch to a specialist model on follow-up."
+              onPressed: root.pickAutoDelegate(!root.autoDelegate)
+            }
+
+            NavButton {
+              visible: !root.systemDebug
+              label: root.t("hudReason") + " · " + root.t(root.showReason ? "hudOn" : "hudOff")
+              active: root.showReason
+              tip: root.activeLang === "no" ? "Vis resonnering når modellen leverer den." : "Show reasoning when the model provides it."
+              onPressed: root.pickShowReason(!root.showReason)
+            }
+
+            NavButton {
+              icon: "−"
+              active: root.minimizeOnSend
+              tip: root.t("hudMinimize") + " · " + root.t(root.minimizeOnSend ? "hudOn" : "hudOff")
+              onPressed: root.pickMinimizeOnSend(!root.minimizeOnSend)
+            }
+          }
+
           // 8. ULTRA-SLIM FOOTER (Active sticky prompt pill on left + compact icon actions on right)
           Item {
             width: parent.width
             height: root.sp(22)
-
-            // Active Sticky Prompt indicator pill (only shown when a sticky prompt is armed)
-            Rectangle {
-              id: activeStickyPill
-              visible: root.stickyPrompt !== ""
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              width: Math.min(Math.max(root.sp(60), parent.width - bottomRightActions.width - root.sp(8)), activeStickyRow.implicitWidth + root.sp(10))
-              height: root.sp(20)
-              radius: root.sp(5)
-              color: Util.alpha(Commons.Color.accent, 0.14)
-              border.width: 1
-              border.color: Util.alpha(Commons.Color.accent, 0.45)
-              clip: true
-
-              Row {
-                id: activeStickyRow
-                anchors.centerIn: parent
-                spacing: root.sp(4)
-
-                PlainText {
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: "📌"
-                  font.family: root.face
-                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                }
-
-                PlainText {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: Math.min(implicitWidth, Math.max(root.sp(24), activeStickyPill.width - root.sp(34)))
-                  text: root.stickyPrompt
-                  color: Commons.Color.accent
-                  font.family: root.face
-                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
-                  font.bold: true
-                  elide: Text.ElideRight
-                }
-
-                PlainText {
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: "×"
-                  color: stickyClrMouse.containsMouse ? Commons.Color.urgent : root.dim
-                  font.family: root.face
-                  font.pixelSize: root.fs(Style.font.caption)
-                  font.bold: true
-                  MouseArea {
-                    id: stickyClrMouse
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.setStickyPrompt("")
-                  }
-                }
-              }
-
-              MouseArea {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: Math.max(0, parent.width - root.sp(18))
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onContainsMouseChanged: root.setHover(activeStickyPill, containsMouse, root.t("tipStickyPill"))
-                onClicked: {
-                  root.promptsDrawerOpen = !root.promptsDrawerOpen
-                  if (root.promptsDrawerOpen) {
-                    root.modelPickerOpen = false
-                    root.historyDrawerOpen = false
-                    root.screenshotsDrawerOpen = false
-                  }
-                }
-              }
-            }
 
             Row {
               id: bottomRightActions
@@ -6871,27 +6572,11 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               spacing: root.sp(4)
 
-              // Sticky & Saved Prompts drawer button (1-click stick if draft has text, else opens drawer)
               NavButton {
-                icon: "📌"
-                label: root.stickyPrompt !== "" ? "" : (root.customPrompts.length > 0 ? String(root.customPrompts.length) : "")
-                tip: root.t("tipStickyBtn")
-                active: root.promptsDrawerOpen || root.stickyPrompt !== ""
-                customColor: Commons.Color.accent
-                onPressed: {
-                  var d = String(root.draft || "").replace(/^\s+|\s+$/g, "")
-                  if (d.length > 0 && !root.promptsDrawerOpen) {
-                    root.setStickyPrompt(d)
-                    root.draft = ""
-                  } else {
-                    root.promptsDrawerOpen = !root.promptsDrawerOpen
-                    if (root.promptsDrawerOpen) {
-                      root.modelPickerOpen = false
-                      root.historyDrawerOpen = false
-                      root.screenshotsDrawerOpen = false
-                    }
-                  }
-                }
+                label: "Prompts"
+                tip: root.activeLang === "no" ? "Velg, fest eller lagre en prompt." : "Choose, pin, or save a prompt."
+                active: root.promptsDrawerOpen
+                onPressed: root.togglePromptsDrawer()
               }
 
               // Terminal CLI Agent handoff icon button

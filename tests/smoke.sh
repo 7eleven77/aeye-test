@@ -393,14 +393,14 @@ else
   fail "agy stream-json error leaked raw JSONL or missed error ($agy_err_out)"
 fi
 
-# 13. Panel.qml handoff header constraints (no overlap behind right header / action buttons)
-if grep -q 'anchors.right: rightHeaderRow.left' "$ROOT/Panel.qml" \
-  && grep -q 'id: handoffBadge' "$ROOT/Panel.qml" \
-  && grep -q 'id: ansHeaderRow' "$ROOT/Panel.qml" \
-  && grep -q 'id: pastAiHeaderRow' "$ROOT/Panel.qml"; then
-  ok "Panel.qml constrains top handoffBadge and adaptively stacks card handoff labels"
+# 13. The active handoff has an inline opt-out independent of the running request.
+if grep -q 'id: handoffNotice' "$ROOT/Panel.qml" \
+  && grep -q 'onPressed: root.pickAutoDelegate(false)' "$ROOT/Panel.qml" \
+  && grep -q 'id: reasonOffButton' "$ROOT/Panel.qml" \
+  && grep -q 'onPressed: root.pickShowReason(false)' "$ROOT/Panel.qml"; then
+  ok "Panel.qml has inline controls for handoff and reasoning"
 else
-  fail "Panel.qml missing handoff overlap guards"
+  fail "Panel.qml missing inline conversation controls"
 fi
 
 # 14. Additional regression tests from /boost audit
@@ -1145,7 +1145,7 @@ assert m_past and "TapHandler" not in m_past.group(1) and "MouseArea" in m_past.
 assert panel.index("id: bottomSection") < panel.index("id: saveDrawer"), "saveDrawer must be inside bottomSection"
 
 # 19e. Provider removal & restoration
-for sym in ("hiddenProviders", "setProviderHidden", "isProviderHidden", "visibleProviderTabs"):
+for sym in ("hiddenProviders", "setProviderHidden", "isProviderHidden", "readyHudModels"):
     assert sym in panel, f"Panel.qml missing provider removal symbol: {sym}"
 for sym in ("hiddenProviders", "isProviderHidden", "visibleProviderStatuses", "hiddenProviderStatuses", "requestSetProviderHidden"):
     assert sym in bar, f"BarWidget.qml missing provider removal symbol: {sym}"
@@ -1172,11 +1172,11 @@ assert "lastComposedPath" in panel and "lastComposedMs" in panel, "Panel.qml mus
 assert "saveTargetTurn" in panel and "root.saveTargetTurn === 999999" in panel and "root.saveTargetTurn === turnIdx" in panel, "saveDrawer ownership must be isolated per message turn"
 assert "function startInitialAnalyze(" in panel and "showingStickyPlaceholder" in panel, "stickyPrompt must apply across initial analyze and align with emptyGhostText"
 assert "Math.ceil(draftInput.contentWidth)" in panel, "suffixGhostText must align via reactive draftInput.contentWidth"
-assert "root.providerDisplayLabel(modelData)" in panel, "Restore chips must render friendly provider names"
+assert "model: root.modelPickerOpen ? root.readyHudModels : []" in panel, "HUD picker must use ready models only"
 assert "return filtered.length > 0 ? filtered : fallback" not in bar, "BarWidget.qml must not resurrect hidden fallback providers when all are hidden"
 assert "tipAutoScan:" in bar and "suggests switching to the best active AI model" not in bar, "BarWidget.qml must not advertise removed error-detect switch banner"
 
-# 19j. Subtle specialist model hint (incl. code), terminal close+follow, bottom-inside answer actions, prominent Image/Edit
+# 19j. Specialist hint, terminal handoff, answer actions, and fixed screenshot tools
 assert "id: specialistHintRow" in panel and "function updateSpecialistHint(" in panel, "Panel.qml missing subtle specialist model hint"
 assert "hintBetterCode" in panel and "hintSwitch" in panel, "Panel.qml missing localized specialist hint keys"
 assert 'Quickshell.execDetached([binPath(), "terminal", text])' in panel, "openTerminal must launch detached"
@@ -1184,7 +1184,9 @@ m_term = re.search(r"function openTerminal\([^)]*\)\s*\{(.*?)\n  \}", panel, re.
 assert m_term and "closeWindow()" in m_term.group(1), "openTerminal must close Aeye HUD immediately"
 assert "id: answerActionsBar" in panel and "id: pastActionsBar" in panel, "Select/Save/Copy must live in bottom action bars inside answerCard and pastAiCard"
 assert "id: ansHeaderRight" not in panel and "id: pastAiHeaderRight" not in panel, "Select/Save/Copy must no longer sit in top message header row"
-assert 'icon: "◫"' in panel and 'icon: "✎"' in panel and "property bool prominent: false" in panel, "Image and Edit buttons must have crisp icons and prominent styling"
+assert "previewOpen" not in panel and "anchors.top: shotSection.bottom" in panel, "Screenshot must stay above the scrolling transcript"
+assert 'markIcon: modelData.id' in panel and 'prominent: modelData.id === "crop"' in panel, "Screenshot tools must use icons and highlight Crop"
+assert "prompt: root.activeTurnSticky" in panel and "sticky: activeTurnSticky" in panel, "Show the prompt that was used even if the active pin changes"
 PY
 
 # 19k. aeye terminal copies payload, launches omarchy-agent detached, and focuses the new Hyprland window

@@ -1605,149 +1605,404 @@ BarWidget {
           width: popoutScroll.width - (popoutScroll.contentHeight > popoutScroll.height + 2 ? Style.space(8) : 0)
           spacing: Style.space(10)
 
-          // Grouped soft settings container
+        // 5. PROVIDERS & MANUAL API KEYS (Omarchy Agent Auth + Manual Fallback)
+        Column {
+          width: parent.width
+          spacing: Style.space(6)
+
           Rectangle {
             width: parent.width
-            implicitHeight: settingsGroupCol.implicitHeight + Style.space(8)
-            radius: Style.space(9)
-            color: root.surface
-            border.width: 1
-            border.color: root.softLine
+            height: Style.space(28)
+            radius: Style.space(7)
+            color: apiHdrMouse.containsMouse ? root.surfaceHover : "transparent"
 
-            Column {
-              id: settingsGroupCol
+            PlainText {
               anchors.left: parent.left
+              anchors.leftMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              text: (root.keysExpanded ? "▾  " : "▸  ") + "◈ " + root.t("apiSec")
+              color: root.fg
+              font.family: root.face
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            PlainText {
               anchors.right: parent.right
-              anchors.top: parent.top
-              anchors.margins: Style.space(4)
-              spacing: Style.space(2)
+              anchors.rightMargin: Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              text: root.readyProviderCount + "/" + root.visibleProviderStatuses.length
+              color: root.readyProviderCount > 0 ? root.colSuccess : Commons.Color.urgent
+              font.family: root.face
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
 
-              ToggleRow {
-                title: root.t("minSend")
-                subtitle: root.t("minSendSub")
-                tip: root.t("tipMinSend")
-                checked: root.minimizeOnSend
-                onToggled: if (root.svc) root.svc.requestSetMinimizeOnSend(!root.minimizeOnSend)
+            MouseArea {
+              id: apiHdrMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipApiSec"))
+              onClicked: {
+                root.keysExpanded = !root.keysExpanded
+                if (root.keysExpanded && root.svc) root.svc.requestRefreshProviders()
               }
+            }
+          }
 
-              ToggleRow {
-                title: root.t("autoDelegate")
-                subtitle: root.t("autoDelegateSub")
-                tip: root.t("tipAutoDelegate")
-                checked: root.autoDelegate
-                onToggled: if (root.svc) root.svc.requestSetAutoDelegate(!root.autoDelegate)
-              }
+          Column {
+            visible: root.keysExpanded
+            width: parent.width
+            spacing: Style.space(5)
 
-              ToggleRow {
-                title: root.t("agentMem")
-                subtitle: root.t("agentMemSub")
-                tip: root.t("tipAgentMem")
-                checked: root.agentMemory
-                onToggled: if (root.svc) root.svc.requestSetAgentMemory(!root.agentMemory)
-              }
+            PlainText {
+              width: parent.width
+              text: root.t("apiHint")
+              color: root.dim
+              font.family: root.face
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
 
-              ToggleRow {
-                visible: !root.systemDebug
-                title: root.t("reason")
-                tip: root.t("tipReason")
-                checked: root.showReason
-                onToggled: if (root.svc) root.svc.requestSetShowReason(!root.showReason)
-              }
+            Repeater {
+              model: root.visibleProviderStatuses
+              delegate: Column {
+                required property var modelData
+                readonly property bool isEditing: root.editingVendor === modelData.vendor
+                width: optionsPageCol.width
+                spacing: Style.space(4)
 
-              ToggleRow {
-                title: root.t("sysDebug")
-                subtitle: root.t("sysDebugSub")
-                tip: root.t("tipSysDebug")
-                warnTone: true
-                checked: root.systemDebug
-                onToggled: if (root.svc) root.svc.requestSetSystemDebug(!root.systemDebug)
-              }
+                Rectangle {
+                  width: parent.width
+                  height: Style.space(32)
+                  radius: Style.space(7)
+                  color: isEditing ? Util.alpha(Commons.Color.accent, 0.14) : (pRowMouse.containsMouse ? root.surfaceHover : root.surface)
+                  border.width: 1
+                  border.color: isEditing ? Commons.Color.accent : root.softLine
 
-              Rectangle {
-                visible: root.systemDebug
-                width: parent.width - Style.space(8)
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: visible ? sysDebugWarnLbl.implicitHeight + Style.space(10) : 0
-                radius: Style.space(6)
-                color: Util.alpha(Commons.Color.urgent, 0.10)
-                border.width: 1
-                border.color: Util.alpha(Commons.Color.urgent, 0.38)
+                  PlainText {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.space(8)
+                    anchors.right: provRightRow.left
+                    anchors.rightMargin: Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData.label
+                    color: root.fg
+                    font.family: root.face
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                    elide: Text.ElideRight
+                  }
 
-                PlainText {
-                  id: sysDebugWarnLbl
-                  anchors.centerIn: parent
-                  width: parent.width - Style.space(12)
-                  text: root.t("sysDebugWarn")
-                  color: root.fg
-                  font.family: root.face
-                  font.pixelSize: Style.font.caption
-                  wrapMode: Text.WordWrap
-                }
-              }
+                  MouseArea {
+                    id: pRowMouse
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: provRightRow.left
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onContainsMouseChanged: root.setPopoutHover(containsMouse, modelData.envName ? (root.t("tipProviderRow") + " (" + modelData.envName + ")") : root.t("tipProviderRow"))
+                    onClicked: {
+                      if (!modelData.envName) return
+                      root.editingVendor = isEditing ? "" : modelData.vendor
+                      if (root.editingVendor !== "") Qt.callLater(function() { keyField.forceActiveFocus() })
+                    }
+                  }
 
-              // HUD Placement & Hyprland Tiling Mode
-              Column {
-                width: parent.width
-                topPadding: Style.space(4)
-                bottomPadding: Style.space(4)
-                leftPadding: Style.space(4)
-                rightPadding: Style.space(4)
-                spacing: Style.space(5)
+                  Row {
+                    id: provRightRow
+                    anchors.right: parent.right
+                    anchors.rightMargin: Style.space(6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(6)
 
-                PlainText {
-                  leftPadding: Style.space(4)
-                  text: "⊞  " + root.t("hudPos")
-                  color: root.dim
-                  font.family: root.face
-                  font.pixelSize: Style.font.caption
-                }
-
-                Row {
-                  width: parent.width - Style.space(8)
-                  spacing: Style.space(4)
-
-                  Repeater {
-                    model: [
-                      { id: "bottom",     icon: "⬇", key: "posBottom",    tipKey: "tipPosFloat" },
-                      { id: "top",        icon: "⬆", key: "posTop",       tipKey: "tipPosFloat" },
-                      { id: "corner",     icon: "⬊", key: "posCorner",    tipKey: "tipPosFloat" },
-                      { id: "dock-left",  icon: "◧", key: "posTileLeft",  tipKey: "tipPosTile"  },
-                      { id: "dock-right", icon: "◨", key: "posTileRight", tipKey: "tipPosTile"  }
-                    ]
-                    delegate: Rectangle {
-                      required property var modelData
-                      readonly property bool active: root.hudPlacement === modelData.id
-                      width: (parent.width - Style.space(16)) / 5
-                      height: Style.space(24)
-                      radius: Style.space(6)
-                      color: active ? Util.alpha(Commons.Color.accent, 0.2) : (posMouse.containsMouse ? root.surfaceHover : "transparent")
+                    // 1-Click CLI vs API segmented switch when CLI is installed (or stale cli override needs switching to API)
+                    Rectangle {
+                      visible: modelData.vendor !== "local" && Boolean(modelData.envName) && (modelData.hasCli === true || modelData.authMode === "cli")
+                      width: Style.space(70)
+                      height: Style.space(22)
+                      anchors.verticalCenter: parent.verticalCenter
+                      radius: Style.space(5)
+                      color: Util.alpha(Commons.Color.background, 0.55)
                       border.width: 1
-                      border.color: active ? Commons.Color.accent : root.softLine
-                      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+                      border.color: root.softLine
+
+                      Row {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        spacing: 2
+
+                        Rectangle {
+                          width: (parent.width - 2) / 2
+                          height: parent.height
+                          radius: Style.space(4)
+                          color: modelData.authMode !== "api" ? Util.alpha(root.colSuccess, 0.25) : "transparent"
+
+                          PlainText {
+                            anchors.centerIn: parent
+                            text: "CLI"
+                            color: modelData.authMode !== "api" ? root.colSuccess : root.dim
+                            font.family: root.face
+                            font.pixelSize: Math.max(9, Style.font.caption - 1)
+                            font.bold: modelData.authMode !== "api"
+                          }
+
+                          MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipAuthToggle"))
+                            onClicked: {
+                              if (root.svc) root.svc.requestSetProviderAuthMode(modelData.vendor, "cli")
+                            }
+                          }
+                        }
+
+                        Rectangle {
+                          width: (parent.width - 2) / 2
+                          height: parent.height
+                          radius: Style.space(4)
+                          color: modelData.authMode === "api" ? Util.alpha(Commons.Color.accent, 0.25) : "transparent"
+
+                          PlainText {
+                            anchors.centerIn: parent
+                            text: "API"
+                            color: modelData.authMode === "api" ? Commons.Color.accent : root.dim
+                            font.family: root.face
+                            font.pixelSize: Math.max(9, Style.font.caption - 1)
+                            font.bold: modelData.authMode === "api"
+                          }
+
+                          MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipAuthToggle"))
+                            onClicked: {
+                              if (modelData.hasApi === true) {
+                                if (root.svc) root.svc.requestSetProviderAuthMode(modelData.vendor, "api")
+                              } else {
+                                root.editingVendor = modelData.vendor
+                                Qt.callLater(function() { keyField.forceActiveFocus() })
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+
+                    PlainText {
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: modelData.ready ? ("✓ " + modelData.detail) : ("⚠ " + (modelData.vendor === "local" ? root.t("setUrl") : root.t("setKey")))
+                      color: modelData.ready ? root.colSuccess : Commons.Color.urgent
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+
+                      MouseArea {
+                        anchors.fill: parent
+                        cursorShape: modelData.envName ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: {
+                          if (!modelData.envName) return
+                          root.editingVendor = isEditing ? "" : modelData.vendor
+                          if (root.editingVendor !== "") Qt.callLater(function() { keyField.forceActiveFocus() })
+                        }
+                      }
+                    }
+
+                    // Remove / hide provider button
+                    Rectangle {
+                      width: Style.space(18)
+                      height: Style.space(18)
+                      anchors.verticalCenter: parent.verticalCenter
+                      radius: Style.space(4)
+                      color: rmProvMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.20) : "transparent"
 
                       PlainText {
                         anchors.centerIn: parent
-                        text: modelData.icon + " " + root.t(modelData.key)
-                        color: active ? Commons.Color.accent : root.dim
+                        text: "×"
+                        color: rmProvMouse.containsMouse ? Commons.Color.urgent : root.dim
                         font.family: root.face
                         font.pixelSize: Style.font.caption
-                        font.bold: active
+                        font.bold: true
                       }
 
                       MouseArea {
-                        id: posMouse
+                        id: rmProvMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t(modelData.tipKey))
-                        onClicked: if (root.svc) root.svc.requestSetHudPlacement(modelData.id)
+                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("removeProv"))
+                        onClicked: {
+                          if (root.editingVendor === modelData.vendor) root.editingVendor = ""
+                          if (root.svc) root.svc.requestSetProviderHidden(modelData.vendor, true)
+                        }
+                      }
+                    }
+                  }
+                }
+
+                // Masked manual API key (or Local LLM endpoint URL) editor row
+                Row {
+                  visible: isEditing
+                  width: parent.width
+                  spacing: Style.space(5)
+
+                  Rectangle {
+                    width: parent.width - saveKeyBtn.width - (clearKeyBtn.visible ? clearKeyBtn.width + Style.space(5) : 0) - Style.space(5)
+                    height: Style.space(28)
+                    radius: Style.space(6)
+                    color: Util.alpha(root.fg, 0.08)
+                    border.width: 1
+                    border.color: Commons.Color.accent
+
+                    PlainText {
+                      anchors.left: parent.left
+                      anchors.leftMargin: Style.space(8)
+                      anchors.verticalCenter: parent.verticalCenter
+                      visible: keyField.text.length === 0
+                      text: modelData.vendor === "local" ? root.t("localKeyPlaceholder") : root.t("keyPlaceholder")
+                      color: root.dim
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                    }
+
+                    TextInput {
+                      id: keyField
+                      anchors.fill: parent
+                      anchors.leftMargin: Style.space(8)
+                      anchors.rightMargin: Style.space(8)
+                      verticalAlignment: TextInput.AlignVCenter
+                      echoMode: modelData.vendor === "local" ? TextInput.Normal : TextInput.Password
+                      color: root.fg
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                      clip: true
+                      selectByMouse: true
+                      onAccepted: {
+                        var k = String(text || "").replace(/^\s+|\s+$/g, "")
+                        if (k.length > 0 && root.svc) {
+                          root.svc.requestSetApiKey(modelData.vendor, k)
+                          text = ""
+                          root.editingVendor = ""
+                        }
+                      }
+                      Keys.onEscapePressed: root.editingVendor = ""
+                    }
+                  }
+
+                  Rectangle {
+                    id: saveKeyBtn
+                    width: saveLbl.implicitWidth + Style.space(14)
+                    height: Style.space(28)
+                    radius: Style.space(6)
+                    color: Commons.Color.accent
+
+                    PlainText {
+                      id: saveLbl
+                      anchors.centerIn: parent
+                      text: root.t("saveKey")
+                      color: Commons.Color.background
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+
+                    MouseArea {
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: keyField.accepted()
+                    }
+                  }
+
+                  Rectangle {
+                    id: clearKeyBtn
+                    visible: modelData.hasManual === true
+                    width: clearLbl.implicitWidth + Style.space(12)
+                    height: Style.space(28)
+                    radius: Style.space(6)
+                    color: clearKeyMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.22) : root.surface
+                    border.width: 1
+                    border.color: clearKeyMouse.containsMouse ? Commons.Color.urgent : root.line
+
+                    PlainText {
+                      id: clearLbl
+                      anchors.centerIn: parent
+                      text: root.t("clearKey")
+                      color: clearKeyMouse.containsMouse ? Commons.Color.urgent : root.fg
+                      font.family: root.face
+                      font.pixelSize: Style.font.caption
+                    }
+
+                    MouseArea {
+                      id: clearKeyMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        if (root.svc) root.svc.requestSetApiKey(modelData.vendor, "")
+                        keyField.text = ""
+                        root.editingVendor = ""
                       }
                     }
                   }
                 }
               }
             }
+
+            // Restore removed/hidden providers strip
+            Column {
+              visible: root.hiddenProviderStatuses.length > 0
+              width: parent.width
+              spacing: Style.space(4)
+
+              PlainText {
+                width: parent.width
+                text: root.t("removedProvs")
+                color: root.dim
+                font.family: root.face
+                font.pixelSize: Math.max(9, Style.font.caption - 1)
+              }
+
+              Flow {
+                width: parent.width
+                spacing: Style.space(4)
+
+                Repeater {
+                  model: root.hiddenProviderStatuses
+                  delegate: Rectangle {
+                    required property var modelData
+                    width: restChipLbl.implicitWidth + Style.space(12)
+                    height: Style.space(22)
+                    radius: Style.space(5)
+                    color: restChipMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.18) : root.surface
+                    border.width: 1
+                    border.color: restChipMouse.containsMouse ? Commons.Color.accent : root.softLine
+
+                    PlainText {
+                      id: restChipLbl
+                      anchors.centerIn: parent
+                      text: "+ " + modelData.label
+                      color: restChipMouse.containsMouse ? Commons.Color.accent : root.dim
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, Style.font.caption - 1)
+                    }
+
+                    MouseArea {
+                      id: restChipMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: if (root.svc) root.svc.requestSetProviderHidden(modelData.vendor, false)
+                    }
+                  }
+                }
+              }
+            }
           }
+        }
 
         // 4B. AI CONTEXT & MARKDOWN (.md) INSTRUCTIONS (seen by all AI providers)
         Column {
@@ -2161,405 +2416,6 @@ BarWidget {
           }
         }
 
-        // 5. PROVIDERS & MANUAL API KEYS (Omarchy Agent Auth + Manual Fallback)
-        Column {
-          width: parent.width
-          spacing: Style.space(6)
-
-          Rectangle {
-            width: parent.width
-            height: Style.space(28)
-            radius: Style.space(7)
-            color: apiHdrMouse.containsMouse ? root.surfaceHover : "transparent"
-
-            PlainText {
-              anchors.left: parent.left
-              anchors.leftMargin: Style.space(6)
-              anchors.verticalCenter: parent.verticalCenter
-              text: (root.keysExpanded ? "▾  " : "▸  ") + "◈ " + root.t("apiSec")
-              color: root.fg
-              font.family: root.face
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
-
-            PlainText {
-              anchors.right: parent.right
-              anchors.rightMargin: Style.space(8)
-              anchors.verticalCenter: parent.verticalCenter
-              text: root.readyProviderCount + "/" + root.visibleProviderStatuses.length
-              color: root.readyProviderCount > 0 ? root.colSuccess : Commons.Color.urgent
-              font.family: root.face
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
-
-            MouseArea {
-              id: apiHdrMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipApiSec"))
-              onClicked: {
-                root.keysExpanded = !root.keysExpanded
-                if (root.keysExpanded && root.svc) root.svc.requestRefreshProviders()
-              }
-            }
-          }
-
-          Column {
-            visible: root.keysExpanded
-            width: parent.width
-            spacing: Style.space(5)
-
-            PlainText {
-              width: parent.width
-              text: root.t("apiHint")
-              color: root.dim
-              font.family: root.face
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
-            }
-
-            Repeater {
-              model: root.visibleProviderStatuses
-              delegate: Column {
-                required property var modelData
-                readonly property bool isEditing: root.editingVendor === modelData.vendor
-                width: optionsPageCol.width
-                spacing: Style.space(4)
-
-                Rectangle {
-                  width: parent.width
-                  height: Style.space(32)
-                  radius: Style.space(7)
-                  color: isEditing ? Util.alpha(Commons.Color.accent, 0.14) : (pRowMouse.containsMouse ? root.surfaceHover : root.surface)
-                  border.width: 1
-                  border.color: isEditing ? Commons.Color.accent : root.softLine
-
-                  PlainText {
-                    anchors.left: parent.left
-                    anchors.leftMargin: Style.space(8)
-                    anchors.right: provRightRow.left
-                    anchors.rightMargin: Style.space(8)
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: modelData.label
-                    color: root.fg
-                    font.family: root.face
-                    font.pixelSize: Style.font.caption
-                    font.bold: true
-                    elide: Text.ElideRight
-                  }
-
-                  MouseArea {
-                    id: pRowMouse
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.right: provRightRow.left
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onContainsMouseChanged: root.setPopoutHover(containsMouse, modelData.envName ? (root.t("tipProviderRow") + " (" + modelData.envName + ")") : root.t("tipProviderRow"))
-                    onClicked: {
-                      if (!modelData.envName) return
-                      root.editingVendor = isEditing ? "" : modelData.vendor
-                      if (root.editingVendor !== "") Qt.callLater(function() { keyField.forceActiveFocus() })
-                    }
-                  }
-
-                  Row {
-                    id: provRightRow
-                    anchors.right: parent.right
-                    anchors.rightMargin: Style.space(6)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Style.space(6)
-
-                    // 1-Click CLI vs API segmented switch when CLI is installed (or stale cli override needs switching to API)
-                    Rectangle {
-                      visible: modelData.vendor !== "local" && Boolean(modelData.envName) && (modelData.hasCli === true || modelData.authMode === "cli")
-                      width: Style.space(70)
-                      height: Style.space(22)
-                      anchors.verticalCenter: parent.verticalCenter
-                      radius: Style.space(5)
-                      color: Util.alpha(Commons.Color.background, 0.55)
-                      border.width: 1
-                      border.color: root.softLine
-
-                      Row {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        spacing: 2
-
-                        Rectangle {
-                          width: (parent.width - 2) / 2
-                          height: parent.height
-                          radius: Style.space(4)
-                          color: modelData.authMode !== "api" ? Util.alpha(root.colSuccess, 0.25) : "transparent"
-
-                          PlainText {
-                            anchors.centerIn: parent
-                            text: "CLI"
-                            color: modelData.authMode !== "api" ? root.colSuccess : root.dim
-                            font.family: root.face
-                            font.pixelSize: Math.max(9, Style.font.caption - 1)
-                            font.bold: modelData.authMode !== "api"
-                          }
-
-                          MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipAuthToggle"))
-                            onClicked: {
-                              if (root.svc) root.svc.requestSetProviderAuthMode(modelData.vendor, "cli")
-                            }
-                          }
-                        }
-
-                        Rectangle {
-                          width: (parent.width - 2) / 2
-                          height: parent.height
-                          radius: Style.space(4)
-                          color: modelData.authMode === "api" ? Util.alpha(Commons.Color.accent, 0.25) : "transparent"
-
-                          PlainText {
-                            anchors.centerIn: parent
-                            text: "API"
-                            color: modelData.authMode === "api" ? Commons.Color.accent : root.dim
-                            font.family: root.face
-                            font.pixelSize: Math.max(9, Style.font.caption - 1)
-                            font.bold: modelData.authMode === "api"
-                          }
-
-                          MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipAuthToggle"))
-                            onClicked: {
-                              if (modelData.hasApi === true) {
-                                if (root.svc) root.svc.requestSetProviderAuthMode(modelData.vendor, "api")
-                              } else {
-                                root.editingVendor = modelData.vendor
-                                Qt.callLater(function() { keyField.forceActiveFocus() })
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-
-                    PlainText {
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: modelData.ready ? ("✓ " + modelData.detail) : ("⚠ " + (modelData.vendor === "local" ? root.t("setUrl") : root.t("setKey")))
-                      color: modelData.ready ? root.colSuccess : Commons.Color.urgent
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-
-                      MouseArea {
-                        anchors.fill: parent
-                        cursorShape: modelData.envName ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: {
-                          if (!modelData.envName) return
-                          root.editingVendor = isEditing ? "" : modelData.vendor
-                          if (root.editingVendor !== "") Qt.callLater(function() { keyField.forceActiveFocus() })
-                        }
-                      }
-                    }
-
-                    // Remove / hide provider button
-                    Rectangle {
-                      width: Style.space(18)
-                      height: Style.space(18)
-                      anchors.verticalCenter: parent.verticalCenter
-                      radius: Style.space(4)
-                      color: rmProvMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.20) : "transparent"
-
-                      PlainText {
-                        anchors.centerIn: parent
-                        text: "×"
-                        color: rmProvMouse.containsMouse ? Commons.Color.urgent : root.dim
-                        font.family: root.face
-                        font.pixelSize: Style.font.caption
-                        font.bold: true
-                      }
-
-                      MouseArea {
-                        id: rmProvMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("removeProv"))
-                        onClicked: {
-                          if (root.editingVendor === modelData.vendor) root.editingVendor = ""
-                          if (root.svc) root.svc.requestSetProviderHidden(modelData.vendor, true)
-                        }
-                      }
-                    }
-                  }
-                }
-
-                // Masked manual API key (or Local LLM endpoint URL) editor row
-                Row {
-                  visible: isEditing
-                  width: parent.width
-                  spacing: Style.space(5)
-
-                  Rectangle {
-                    width: parent.width - saveKeyBtn.width - (clearKeyBtn.visible ? clearKeyBtn.width + Style.space(5) : 0) - Style.space(5)
-                    height: Style.space(28)
-                    radius: Style.space(6)
-                    color: Util.alpha(root.fg, 0.08)
-                    border.width: 1
-                    border.color: Commons.Color.accent
-
-                    PlainText {
-                      anchors.left: parent.left
-                      anchors.leftMargin: Style.space(8)
-                      anchors.verticalCenter: parent.verticalCenter
-                      visible: keyField.text.length === 0
-                      text: modelData.vendor === "local" ? root.t("localKeyPlaceholder") : root.t("keyPlaceholder")
-                      color: root.dim
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                    }
-
-                    TextInput {
-                      id: keyField
-                      anchors.fill: parent
-                      anchors.leftMargin: Style.space(8)
-                      anchors.rightMargin: Style.space(8)
-                      verticalAlignment: TextInput.AlignVCenter
-                      echoMode: modelData.vendor === "local" ? TextInput.Normal : TextInput.Password
-                      color: root.fg
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                      clip: true
-                      selectByMouse: true
-                      onAccepted: {
-                        var k = String(text || "").replace(/^\s+|\s+$/g, "")
-                        if (k.length > 0 && root.svc) {
-                          root.svc.requestSetApiKey(modelData.vendor, k)
-                          text = ""
-                          root.editingVendor = ""
-                        }
-                      }
-                      Keys.onEscapePressed: root.editingVendor = ""
-                    }
-                  }
-
-                  Rectangle {
-                    id: saveKeyBtn
-                    width: saveLbl.implicitWidth + Style.space(14)
-                    height: Style.space(28)
-                    radius: Style.space(6)
-                    color: Commons.Color.accent
-
-                    PlainText {
-                      id: saveLbl
-                      anchors.centerIn: parent
-                      text: root.t("saveKey")
-                      color: Commons.Color.background
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                      font.bold: true
-                    }
-
-                    MouseArea {
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: keyField.accepted()
-                    }
-                  }
-
-                  Rectangle {
-                    id: clearKeyBtn
-                    visible: modelData.hasManual === true
-                    width: clearLbl.implicitWidth + Style.space(12)
-                    height: Style.space(28)
-                    radius: Style.space(6)
-                    color: clearKeyMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.22) : root.surface
-                    border.width: 1
-                    border.color: clearKeyMouse.containsMouse ? Commons.Color.urgent : root.line
-
-                    PlainText {
-                      id: clearLbl
-                      anchors.centerIn: parent
-                      text: root.t("clearKey")
-                      color: clearKeyMouse.containsMouse ? Commons.Color.urgent : root.fg
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                    }
-
-                    MouseArea {
-                      id: clearKeyMouse
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: {
-                        if (root.svc) root.svc.requestSetApiKey(modelData.vendor, "")
-                        keyField.text = ""
-                        root.editingVendor = ""
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            // Restore removed/hidden providers strip
-            Column {
-              visible: root.hiddenProviderStatuses.length > 0
-              width: parent.width
-              spacing: Style.space(4)
-
-              PlainText {
-                width: parent.width
-                text: root.t("removedProvs")
-                color: root.dim
-                font.family: root.face
-                font.pixelSize: Math.max(9, Style.font.caption - 1)
-              }
-
-              Flow {
-                width: parent.width
-                spacing: Style.space(4)
-
-                Repeater {
-                  model: root.hiddenProviderStatuses
-                  delegate: Rectangle {
-                    required property var modelData
-                    width: restChipLbl.implicitWidth + Style.space(12)
-                    height: Style.space(22)
-                    radius: Style.space(5)
-                    color: restChipMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.18) : root.surface
-                    border.width: 1
-                    border.color: restChipMouse.containsMouse ? Commons.Color.accent : root.softLine
-
-                    PlainText {
-                      id: restChipLbl
-                      anchors.centerIn: parent
-                      text: "+ " + modelData.label
-                      color: restChipMouse.containsMouse ? Commons.Color.accent : root.dim
-                      font.family: root.face
-                      font.pixelSize: Math.max(9, Style.font.caption - 1)
-                    }
-
-                    MouseArea {
-                      id: restChipMouse
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: if (root.svc) root.svc.requestSetProviderHidden(modelData.vendor, false)
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-
         // 6. PINNED PROMPTS MANAGER (clean collapsible accordion matching Providers)
         Column {
           width: parent.width
@@ -2800,6 +2656,177 @@ BarWidget {
           }
           }
         }
+          // HUD behavior and data-sharing preferences
+          Rectangle {
+            width: parent.width
+            implicitHeight: settingsGroupCol.implicitHeight + Style.space(8)
+            radius: Style.space(9)
+            color: root.surface
+            border.width: 1
+            border.color: root.softLine
+
+            Column {
+              id: settingsGroupCol
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: Style.space(4)
+              spacing: Style.space(2)
+
+              PlainText {
+                leftPadding: Style.space(8)
+                topPadding: Style.space(6)
+                text: root.activeLang === "no" ? "HUD-innstillinger" : "HUD preferences"
+                color: root.fg
+                font.family: root.face
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              // HUD Placement & Hyprland Tiling Mode
+              Column {
+                width: parent.width
+                topPadding: Style.space(4)
+                bottomPadding: Style.space(4)
+                leftPadding: Style.space(4)
+                rightPadding: Style.space(4)
+                spacing: Style.space(5)
+
+                PlainText {
+                  leftPadding: Style.space(4)
+                  text: "⊞  " + root.t("hudPos")
+                  color: root.dim
+                  font.family: root.face
+                  font.pixelSize: Style.font.caption
+                }
+
+                Row {
+                  width: parent.width - Style.space(8)
+                  spacing: Style.space(4)
+
+                  Repeater {
+                    model: [
+                      { id: "bottom",     icon: "⬇", key: "posBottom",    tipKey: "tipPosFloat" },
+                      { id: "top",        icon: "⬆", key: "posTop",       tipKey: "tipPosFloat" },
+                      { id: "corner",     icon: "⬊", key: "posCorner",    tipKey: "tipPosFloat" },
+                      { id: "dock-left",  icon: "◧", key: "posTileLeft",  tipKey: "tipPosTile"  },
+                      { id: "dock-right", icon: "◨", key: "posTileRight", tipKey: "tipPosTile"  }
+                    ]
+                    delegate: Rectangle {
+                      required property var modelData
+                      readonly property bool active: root.hudPlacement === modelData.id
+                      width: (parent.width - Style.space(16)) / 5
+                      height: Style.space(24)
+                      radius: Style.space(6)
+                      color: active ? Util.alpha(Commons.Color.accent, 0.2) : (posMouse.containsMouse ? root.surfaceHover : "transparent")
+                      border.width: 1
+                      border.color: active ? Commons.Color.accent : root.softLine
+                      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+                      PlainText {
+                        anchors.centerIn: parent
+                        text: modelData.icon + " " + root.t(modelData.key)
+                        color: active ? Commons.Color.accent : root.dim
+                        font.family: root.face
+                        font.pixelSize: Style.font.caption
+                        font.bold: active
+                      }
+
+                      MouseArea {
+                        id: posMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t(modelData.tipKey))
+                        onClicked: if (root.svc) root.svc.requestSetHudPlacement(modelData.id)
+                      }
+                    }
+                  }
+                }
+              }
+              ToggleRow {
+                title: root.t("minSend")
+                subtitle: root.t("minSendSub")
+                tip: root.t("tipMinSend")
+                checked: root.minimizeOnSend
+                onToggled: if (root.svc) root.svc.requestSetMinimizeOnSend(!root.minimizeOnSend)
+              }
+
+              ToggleRow {
+                title: root.t("autoDelegate")
+                subtitle: root.t("autoDelegateSub")
+                tip: root.t("tipAutoDelegate")
+                checked: root.autoDelegate
+                onToggled: if (root.svc) root.svc.requestSetAutoDelegate(!root.autoDelegate)
+              }
+
+              ToggleRow {
+                visible: !root.systemDebug
+                title: root.t("reason")
+                tip: root.t("tipReason")
+                checked: root.showReason
+                onToggled: if (root.svc) root.svc.requestSetShowReason(!root.showReason)
+              }
+
+              Rectangle {
+                width: parent.width - Style.space(16)
+                height: 1
+                anchors.horizontalCenter: parent.horizontalCenter
+                color: root.softLine
+              }
+
+              PlainText {
+                leftPadding: Style.space(8)
+                topPadding: Style.space(5)
+                text: root.activeLang === "no" ? "Data som kan legges ved" : "Optional request data"
+                color: root.fg
+                font.family: root.face
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              ToggleRow {
+                title: root.t("agentMem")
+                subtitle: root.t("agentMemSub")
+                tip: root.t("tipAgentMem")
+                checked: root.agentMemory
+                onToggled: if (root.svc) root.svc.requestSetAgentMemory(!root.agentMemory)
+              }
+
+              ToggleRow {
+                title: root.t("sysDebug")
+                subtitle: root.t("sysDebugSub")
+                tip: root.t("tipSysDebug")
+                warnTone: true
+                checked: root.systemDebug
+                onToggled: if (root.svc) root.svc.requestSetSystemDebug(!root.systemDebug)
+              }
+
+              Rectangle {
+                visible: root.systemDebug
+                width: parent.width - Style.space(8)
+                anchors.horizontalCenter: parent.horizontalCenter
+                height: visible ? sysDebugWarnLbl.implicitHeight + Style.space(10) : 0
+                radius: Style.space(6)
+                color: Util.alpha(Commons.Color.urgent, 0.10)
+                border.width: 1
+                border.color: Util.alpha(Commons.Color.urgent, 0.38)
+
+                PlainText {
+                  id: sysDebugWarnLbl
+                  anchors.centerIn: parent
+                  width: parent.width - Style.space(12)
+                  text: root.t("sysDebugWarn")
+                  color: root.fg
+                  font.family: root.face
+                  font.pixelSize: Style.font.caption
+                  wrapMode: Text.WordWrap
+                }
+              }
+
+            }
+          }
+
         }
 
         // Subtle scrollbar indicator when popout content scrolls
