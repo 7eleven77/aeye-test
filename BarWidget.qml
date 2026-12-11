@@ -38,6 +38,13 @@ BarWidget {
   readonly property string hudPlacement: svc ? String(svc.hudPlacement || "bottom") : "bottom"
   readonly property string visionWhy: svc ? String(svc.visionWhy || "") : ""
   readonly property var customPrompts: svc && Array.isArray(svc.customPrompts) ? svc.customPrompts : []
+  readonly property string stickyPrompt: svc ? String(svc.stickyPrompt || "") : ""
+  readonly property var hiddenProviders: svc && Array.isArray(svc.hiddenProviders) ? svc.hiddenProviders : []
+  onHiddenProvidersChanged: {
+    if (isProviderHidden(newModelVendor) && providerTabs.length > 0) {
+      newModelVendor = providerTabs[0].key
+    }
+  }
   readonly property var customModels: svc && Array.isArray(svc.customModels) ? svc.customModels : []
   readonly property var providerStatuses: svc && Array.isArray(svc.providerStatuses) ? svc.providerStatuses : []
   readonly property var availableModels: svc && svc.availableModels ? svc.availableModels : ({})
@@ -157,7 +164,7 @@ BarWidget {
     minSend:       { en: "Minimize on send", no: "Minimer ved sending", sv: "Minimera vid sändning", da: "Minimer ved afsendelse", de: "Beim Senden minimieren", fr: "Réduire à l'envoi", es: "Minimizar al enviar", pt: "Minimizar ao enviar", it: "Riduci all'invio", pl: "Minimalizuj po wysłaniu", ja: "送信時に最小化", zh: "发送后最小化" },
     minSendSub:    { en: "Hide HUD while thinking & notify when ready", no: "Skjul HUD under analyse og varsle når klar", sv: "Dölj HUD vid analys och avisera när klart", da: "Skjul HUD under analyse og giv besked", de: "HUD ausblenden & bei Antwort benachrichtigen", fr: "Masquer le HUD et notifier à la fin", es: "Ocultar HUD y notificar al terminar", pt: "Ocultar HUD e notificar quando pronto", it: "Nascondi HUD e notifica a risposta pronta", pl: "Ukryj HUD i powiadom po zakończeniu", ja: "解析中は最小化し完了時に通知", zh: "分析时隐藏窗口并在完成后通知" },
     autoScan:      { en: "Auto-analyze on capture", no: "Auto-analyser ved skjermbilde", sv: "Auto-analysera vid fångst", da: "Auto-analysér ved optagelse", de: "Sofort automatisch analysieren", fr: "Analyser auto à la capture", es: "Analizar automáticamente", pt: "Analisar automaticamente", it: "Analizza automaticamente", pl: "Analizuj automatycznie", ja: "撮影時に自動解析", zh: "截图后自动分析" },
-    autoScanSub:   { en: "Summary + auto-generated questions (✦)", no: "Oppsummering + autogenererte spørsmål (✦)", sv: "Sammanfattning + autogenererade frågor (✦)", da: "Resumé + autogenererede spørgsmål (✦)", de: "Zusammenfassung + Rückfragen (✦)", fr: "Résumé + questions générées (✦)", es: "Resumen + preguntas sugeridas (✦)", pt: "Resumo + perguntas sugeridas (✦)", it: "Riassunto + domande suggerite (✦)", pl: "Podsumowanie + podpowiedzi pytań (✦)", ja: "要約＋追質問（✦）を自動生成", zh: "总结 + 自动生成追问（✦）" },
+    autoScanSub:   { en: "Summary + inline follow-up suggestions", no: "Oppsummering + forslag rett i skrivefeltet", sv: "Sammanfattning + förslag i skrivfältet", da: "Resumé + forslag i skrivefeltet", de: "Zusammenfassung + Inline-Vorschläge", fr: "Résumé + suggestions dans le champ", es: "Resumen + sugerencias en el campo", pt: "Resumo + sugestões no campo", it: "Riassunto + suggerimenti nel campo", pl: "Podsumowanie + podpowiedzi w polu", ja: "要約＋入力欄のインライン候補", zh: "总结 + 输入框内联建议" },
     sysDebug:      { en: "⚠ System Debug (opt-in)", no: "⚠ System Debug (valgfritt)", sv: "⚠ System Debug (valfritt)", da: "⚠ System Debug (valgfrit)", de: "⚠ System-Debug (Opt-in)", fr: "⚠ System Debug (opt-in)", es: "⚠ System Debug (opcional)", pt: "⚠ System Debug (opcional)", it: "⚠ System Debug (opzionale)", pl: "⚠ System Debug (opcja)", ja: "⚠ システムデバッグ（任意）", zh: "⚠ 系统调试（可选）" },
     sysDebugSub:   { en: "Attach read-only logs & system state", no: "Legg ved lesebeskyttet logg & systemstatus", sv: "Bifoga skrivskyddad logg & systemstatus", da: "Vedhæft skrivebeskyttet log & systemstatus", de: "Schreibgeschützte Logs & Systemstatus anhängen", fr: "Joindre journaux et état en lecture seule", es: "Adjuntar registros y estado de solo lectura", pt: "Anexar logs e estado somente leitura", it: "Allega log e stato di sola lettura", pl: "Dołącz logi i stan systemu (tylko odczyt)", ja: "読み取り専用ログとシステム状態を添付", zh: "附加只读系统日志与状态快照" },
     sysDebugWarn:  { en: "Read-only diagnostics (journalctl errors, Hyprland, memory/disk) are sent with your screenshot. No env vars, no keys, never runs commands automatically.", no: "Lesebeskyttet diagnostikk (journalctl-feil, Hyprland, minne/disk) legges ved skjermbildet. Ingen nøkler eller env-variabler — kjører aldri kommandoer automatisk.", sv: "Skrivskyddad diagnostik (journalctl-fel, Hyprland, minne/disk) bifogas. Inga nycklar eller env-variabler — kör aldrig kommandon automatiskt.", da: "Skrivebeskyttet diagnostik (journalctl-fejl, Hyprland, hukommelse/disk) vedhæftes. Ingen nøgler eller env-variabler — kører aldrig kommandoer automatisk.", de: "Nur-Lese-Diagnose (journalctl-Fehler, Hyprland, RAM/Disk) wird angehängt. Keine Keys/Env-Vars, führt nie Befehle automatisch aus.", fr: "Diagnostic en lecture seule (journalctl, Hyprland, RAM/disque) joint à la capture. Aucune clé/env, aucune exécution automatique.", es: "Diagnóstico de solo lectura (errores journalctl, Hyprland, RAM/disco) adjunto. Sin claves ni env, nunca ejecuta comandos.", pt: "Diagnóstico somente leitura (erros journalctl, Hyprland, RAM/disco) anexado. Sem chaves/env, nunca executa comandos.", it: "Diagnostica in sola lettura (errori journalctl, Hyprland, RAM/disco) allegata. Nessuna chiave/env, mai comandi automatici.", pl: "Diagnostyka tylko do odczytu (błędy journalctl, Hyprland, RAM/dysk). Bez kluczy/env, nigdy nie uruchamia poleceń automatycznie.", ja: "読み取り専用の診断情報（journalctlエラー、Hyprland、メモリ/ディスク）を添付します。キーや環境変数は含まず、自動実行もしません。", zh: "随截图附加只读诊断信息（journalctl 错误、Hyprland、内存/磁盘）。不包含密钥或环境变量，绝不自动执行命令。" },
@@ -195,7 +202,7 @@ BarWidget {
     tipOpenai:     { en: "GPT-4o (UI & General) — strong all-rounder for UI/UX feedback, structured tables/JSON extraction & creative copy.", no: "GPT-4o (UI & Allround) — sterk allrounder for UI/UX-tilbakemeldinger, uthenting av tabeller/JSON og kreativ tekst.", sv: "GPT-4o (UI & Allround) — stark allroundmodell för UI/UX-feedback, tabeller/JSON och kreativ text.", da: "GPT-4o (UI & Allround) — stærk allrounder til UI/UX-feedback, tabeller/JSON og kreativ tekst.", de: "GPT-4o (UI & Allround) — starker Allrounder für UI/UX-Feedback, strukturierte Tabellen/JSON & kreative Texte.", fr: "GPT-4o (UI & Polyvalent) — très polyvalent pour l'UI/UX, l'extraction de tableaux/JSON et le texte créatif.", es: "GPT-4o (UI y General) — todoterreno ideal para feedback UI/UX, tablas/JSON y textos creativos.", pt: "GPT-4o (UI e Geral) — versátil para feedback de UI/UX, extração de tabelas/JSON e texto criativo.", it: "GPT-4o (UI e Generale) — versatile per feedback UI/UX, estrazione di tabelle/JSON e testi creativi.", pl: "GPT-4o (UI i Uniwersalny) — wszechstronny do uwag UI/UX, tabel/JSON oraz kreatywnych tekstów.", ja: "GPT-4o（UI・万能）— UI/UXレビュー、表・JSON抽出、クリエイティブな文章まで幅広く対応します。", zh: "GPT-4o（UI 与全能）— 擅长 UI/UX 反馈、表格/JSON 结构化提取和通用视觉理解。" },
     tipQwen:       { en: "Qwen VL Max (Vision & OCR) — Alibaba's vision model with strong OCR, UI understanding & layout analysis.", no: "Qwen VL Max (Visjon & OCR) — Alibabas visjonsmodell med sterk OCR, UI-forståelse og layoutanalyse.", sv: "Qwen VL Max (Vision & OCR) — Alibabas visuella modell med stark OCR, UI-förståelse och layoutanalys.", da: "Qwen VL Max (Vision & OCR) — Alibabas visuelle model med stærk OCR, UI-forståelse og layoutanalyse.", de: "Qwen VL Max (Vision & OCR) — Alibabas Visionsmodell mit starkem OCR, UI-Verständnis und Layoutanalyse.", fr: "Qwen VL Max (Vision & OCR) — Modèle vision d'Alibaba avec un fort OCR, compréhension UI et analyse de mise en page.", es: "Qwen VL Max (Visión y OCR) — Modelo visual de Alibaba con fuerte OCR, comprensión de UI y análisis de diseño.", pt: "Qwen VL Max (Visão e OCR) — Modelo visual da Alibaba com forte OCR, compreensão de UI e análise de layout.", it: "Qwen VL Max (Visione e OCR) — Modello visivo di Alibaba con forte OCR, comprensione UI e analisi del layout.", pl: "Qwen VL Max (Wizja i OCR) — Model wizyjny Alibaba z mocnym OCR, rozumieniem UI i analizą układu.", ja: "Qwen VL Max（ビジョン・OCR）— Alibabaの視覚モデル。強力なOCR、UI理解、レイアウト分析力を備える。", zh: "Qwen VL Max（视觉与OCR）— 阿里巴巴视觉模型，具备强大的OCR、UI理解和布局分析能力。" },
     tipMinSend:    { en: "Automatically hide HUD when you press Enter and notify when the answer is ready", no: "Skjuler HUD-en automatisk når du trykker Enter og varsler når svaret er klart", sv: "Döljer HUD vid Enter och skickar notis när svaret är klart", da: "Skjuler HUD ved Enter og giver besked når svaret er klar", de: "Minimiert HUD beim Senden und benachrichtigt bei fertiger Antwort", fr: "Réduit le HUD à l'envoi et notifie dès que la réponse est prête", es: "Oculta el HUD al enviar y notifica cuando la respuesta está lista", pt: "Oculta o HUD ao enviar e notifica quando a resposta ficar pronta", it: "Nasconde il HUD all'invio e notifica quando la risposta è pronta", pl: "Ukrywa HUD po wysłaniu i powiadamia, gdy odpowiedź jest gotowa", ja: "Enter送信時にHUDを最小化し、回答完了時に通知します", zh: "按 Enter 后自动隐藏窗口，完成后发送通知" },
-    tipAutoScan:   { en: "Recommended for quick lookups: analyzes immediately on capture, auto-generates 3 clickable follow-up questions (✦), and suggests switching to the best active AI model for code, grammar, charts or realtime info.", no: "Smart for rask hjelp: analyserer bildet med én gang, autogenererer 3 klikkbare oppfølgingsspørsmål (✦) og tipser om å bytte til best egnet aktiv AI-modell for kode, grammatikk, grafer eller sanntidsinfo.", sv: "Smart för snabb hjälp: analyserar direkt vid fångst, autogenererar 3 klickbara följdfrågor (✦) och tipsar om bästa aktiva AI-modell för kod, grammatik, grafer eller realtidsinfo.", da: "Smart til hurtig hjælp: analyserer med det samme, autogenererer 3 klikbare spørgsmål (✦) og foreslår den bedste aktive AI-model til kode, grammatik, grafer eller realtidsinfo.", de: "Empfohlen für schnelle Hilfe: analysiert sofort, generiert 3 klickbare Rückfragen (✦) und schlägt das beste aktive KI-Modell für Code, Grammatik, Diagramme oder Echtzeitinfos vor.", fr: "Idéal pour aller vite : analyse dès la capture, génère 3 questions (✦) et suggère le meilleur modèle IA actif pour le code, la grammaire, les graphiques ou l'actualité.", es: "Ideal para consultas rápidas: analiza al instante, genera 3 preguntas clicables (✦) y sugiere el mejor modelo IA activo para código, gramática, gráficos o info actual.", pt: "Ótimo para agilidade: analisa na hora, gera 3 perguntas clicáveis (✦) e sugere o melhor modelo de IA ativo para código, gramática, gráficos ou informações recentes.", it: "Consigliato per risposte rapide: analizza subito, genera 3 domande cliccabili (✦) e suggerisce il miglior modello IA attivo per codice, grammatica, grafici o news.", pl: "Polecane do szybkiej pracy: analizuje od razu, generuje 3 klikalne pytania (✦) i podpowiada najlepszy aktywny model AI dla kodu, gramatyki, wykresów lub bieżących danych.", ja: "素早い確認に便利：撮影直後に要約と3つの追質問（✦）を自動生成し、コード・文法・図表・最新情報に応じて最適な有効モデルを提案します。", zh: "适合快速查看：截图后立即总结并生成 3 个可点击追问（✦），同时根据代码、语法、图表或实时信息推荐最合适的已启用模型。" },
+    tipAutoScan:   { en: "Recommended for quick lookups: analyzes immediately on capture and fills gray inline follow-up suggestions inside the input field (Tab to accept, ↑↓ to cycle).", no: "Smart for rask hjelp: analyserer bildet med én gang og viser grå forslag til oppfølgingsspørsmål rett i skrivefeltet (Tab for å fylle inn, ↑↓ for å bla).", sv: "Smart för snabb hjälp: analyserar direkt vid fångst och visar grå följdfrågor i skrivfältet (Tab för att välja, ↑↓ för att bläddra).", da: "Smart til hurtig hjælp: analyserer med det samme og viser grå forslag i skrivefeltet (Tab for at udfylde, ↑↓ for at skifte).", de: "Empfohlen für schnelle Hilfe: analysiert sofort und zeigt graue Rückfragen direkt im Eingabefeld (Tab übernimmt, ↑↓ wechselt).", fr: "Idéal pour aller vite : analyse dès la capture et affiche des suggestions grisées dans le champ (Tab pour accepter, ↑↓ pour changer).", es: "Ideal para consultas rápidas: analiza al instante y muestra sugerencias en gris dentro del campo (Tab para aceptar, ↑↓ para cambiar).", pt: "Ótimo para agilidade: analisa na hora e mostra sugestões em cinza no campo de texto (Tab preenche, ↑↓ alterna).", it: "Consigliato per risposte rapide: analizza subito e mostra suggerimenti in grigio nel campo (Tab accetta, ↑↓ cambia).", pl: "Polecane do szybkiej pracy: analizuje od razu i pokazuje szare podpowiedzi w polu wpisu (Tab uzupełnia, ↑↓ przełącza).", ja: "素早い確認に便利：撮影直後に要約し、入力欄にグレーの候補を表示します（Tabで確定・↑↓で切替）。", zh: "适合快速查看：截图后立即总结，并在输入框内显示灰色追问建议（Tab 补全，↑↓ 切换）。" },
     tipStealth:    { en: "Skip opening HUD completely — analyze silently and show result in a notification", no: "Åpner ikke HUD-en — analyserer stille i bakgrunnen og viser svaret i en varsling", sv: "Hoppar över HUD — analyserar tyst och visar svaret i en notis", da: "Springer HUD over — analyserer stille og viser svaret som notifikation", de: "Öffnet kein HUD — analysiert leise und zeigt das Ergebnis als Benachrichtigung", fr: "N'ouvre pas le HUD — analyse silencieuse avec notification", es: "No abre el HUD — analiza en silencio y muestra una notificación", pt: "Não abre o HUD — analisa em silêncio e exibe uma notificação", it: "Non apre il HUD — analizza in silenzio e mostra una notifica", pl: "Nie otwiera HUD — analizuje w tle i pokazuje wynik w powiadomieniu", ja: "HUDを開かずバックグラウンド解析し通知で結果を表示", zh: "不弹出窗口，后台静默分析并通过通知显示结果" },
     tipReason:     { en: "Ask the model to cite which visual detail in the image drives its answer", no: "Ber modellen oppgi hvilken detalj i bildet svaret bygger på", sv: "Ber modellen förklara vilken detalj i bilden svaret bygger på", da: "Beder modellen forklare hvilken detalje i billedet svaret bygger på", de: "Modell nennt zuerst das ausschlaggebende Bilddetail vor der Antwort", fr: "Demande au modèle d'indiquer quel détail visuel motive sa réponse", es: "Pide al modelo indicar qué detalle visual respalda su respuesta", pt: "Pede ao modelo para explicar qual detalhe visual motiva a resposta", it: "Chiede al modello quale dettaglio visivo guida la risposta", pl: "Prosi model o wskazanie szczegółu obrazu będącego podstawą odpowiedzi", ja: "回答の根拠となった画像上の箇所を最初に1行で示します", zh: "让模型先说明回答所依据的图像细节" },
     tipLang:       { en: "Left-click: next language · Right-click: previous (applies to UI & AI replies)", no: "Venstreklikk: neste språk · Høyreklikk: forrige (gjelder både UI og AI-svar)", sv: "Vänster: nästa språk · Höger: föregående (gäller UI & AI-svar)", da: "Venstre: næste sprog · Højre: forrige (gælder UI & AI-svar)", de: "Links: nächste Sprache · Rechts: vorherige (für UI & KI-Antworten)", fr: "Clic gauche : langue suivante · Clic droit : précédente (UI & IA)", es: "Clic izq.: siguiente idioma · Clic der.: anterior (UI e IA)", pt: "Clique esq.: próximo idioma · Clique dir.: anterior (UI e IA)", it: "Sinistro: lingua successiva · Destro: precedente (UI e IA)", pl: "LPM: następny język · PPM: poprzedni (UI i odpowiedzi AI)", ja: "左クリック: 次の言語 · 右クリック: 前の言語（UIとAI回答）", zh: "左键切换下一个语言 · 右键上一个（同时应用于界面和 AI 回复）" },
@@ -236,7 +243,10 @@ BarWidget {
     tipAutoDelegate:{ en: "Zero double-wait: your chosen fast model answers the initial capture in 1–2s, then automatically hands follow-up chat over to the strongest active model for code (Claude), deep logic (Argon/Neon) or realtime tech (Grok).", no: "Null dobbel ventetid: hurtigmodellen tar første skjermbildesvar på 1–2s, og gir automatisk stafettpinnen videre til beste aktive spesialist (Claude på kode, Argon/Neon på dyp logikk, Grok på sanntid) når du svarer i chatten.", sv: "Ingen dubbel väntetid: snabb modell tar första svaret och lämnar över uppföljning till bästa aktiva specialist.", da: "Ingen dobbelt ventetid: hurtig model tager første svar og giver stafetten videre til bedste aktive specialist i chatten.", de: "Keine doppelte Wartezeit: schnelles Modell für die erste Analyse, automatische Übergabe an den besten Spezialisten im Chat.", fr: "Zéro double attente : modèle rapide au premier tour, puis relais automatique au meilleur spécialiste actif dans le chat.", es: "Sin doble espera: modelo rápido en la primera respuesta y relevo automático al mejor especialista activo al conversar.", pt: "Sem espera dupla: modelo rápido na primeira resposta e repasse automático ao melhor especialista ativo no chat.", it: "Zero doppia attesa: modello rapido al primo turno e passaggio automatico al miglior specialista attivo nella chat.", pl: "Zero podwójnego czekania: szybki model na start, potem automatyczne przekazanie do najlepszego specjalisty w czacie.", ja: "待ち時間ゼロ：初回は高速モデルが即答し、チャットでの深掘りはコード・論理・最新情報の最適モデルへ自動引き継ぎします。", zh: "无双重等待：首轮由快速模型即刻回答，继续对话时自动移交给最擅长代码、深度逻辑或实时信息的已启用模型。" },
     agentMem:      { en: "Read installed AI agent memory", no: "Les minne fra installerte AI-er", sv: "Läs minne från installerade AI:er", da: "Læs hukommelse fra installerede AI'er", de: "KI-Agenten-Memory einbeziehen", fr: "Lire la mémoire des agents IA installés", es: "Leer memoria de agentes IA instalados", pt: "Ler memória dos agentes de IA instalados", it: "Leggi memoria degli agenti IA installati", pl: "Czytaj pamięć zainstalowanych agentów AI", ja: "インストール済みAIのメモリを参照", zh: "读取已安装 AI 代理的记忆" },
     agentMemSub:   { en: "Sync MEMORY.md / CLAUDE.md / GEMINI.md", no: "Synk MEMORY.md / CLAUDE.md / GEMINI.md", sv: "Synka MEMORY.md / CLAUDE.md / GEMINI.md", da: "Synk MEMORY.md / CLAUDE.md / GEMINI.md", de: "MEMORY.md / CLAUDE.md / GEMINI.md synchronisieren", fr: "Synchroniser MEMORY.md / CLAUDE.md / GEMINI.md", es: "Sincronizar MEMORY.md / CLAUDE.md / GEMINI.md", pt: "Sincronizar MEMORY.md / CLAUDE.md / GEMINI.md", it: "Sincronizza MEMORY.md / CLAUDE.md / GEMINI.md", pl: "Synchronizuj MEMORY.md / CLAUDE.md / GEMINI.md", ja: "MEMORY.md / CLAUDE.md / GEMINI.md を同期", zh: "同步 MEMORY.md / CLAUDE.md / GEMINI.md" },
-    tipAgentMem:   { en: "Read-only sync of curated Markdown memory files (~/.grok/memory-v2/*/MEMORY.md, ~/.claude/CLAUDE.md, ~/.gemini/GEMINI.md) so Aeye automatically knows your preferences and stack.", no: "Leser automatisk oppsummerte Markdown-minnefiler (~/.grok/memory-v2/*/MEMORY.md, ~/.claude/CLAUDE.md, ~/.gemini/GEMINI.md) så Aeye kjenner oppsettet og preferansene dine.", sv: "Läser Markdown-minnesfiler från Grok, Claude och Gemini så Aeye känner till dina preferenser.", da: "Læser Markdown-hukommelsesfiler fra Grok, Claude og Gemini så Aeye kender dine præferencer.", de: "Liest kuratierte Markdown-Memory-Dateien von Grok, Claude und Gemini schreibgeschützt ein.", fr: "Lecture seule des fichiers mémoire Markdown de Grok, Claude et Gemini pour connaître vos préférences.", es: "Lectura de archivos de memoria Markdown de Grok, Claude y Gemini para conocer tus preferencias.", pt: "Leitura dos arquivos de memória Markdown do Grok, Claude e Gemini para conhecer suas preferências.", it: "Lettura dei file di memoria Markdown di Grok, Claude e Gemini per conoscere le tue preferenze.", pl: "Tylko do odczytu plików pamięci Markdown z Grok, Claude i Gemini.", ja: "Grok・Claude・GeminiのMarkdownメモリファイルを読み取り専用で参照します。", zh: "只读同步 Grok、Claude 和 Gemini 的 Markdown 记忆文件，自动了解你的偏好与技术栈。" }
+    tipAgentMem:   { en: "Read-only sync of curated Markdown memory files (~/.grok/memory-v2/*/MEMORY.md, ~/.claude/CLAUDE.md, ~/.gemini/GEMINI.md) so Aeye automatically knows your preferences and stack.", no: "Leser automatisk oppsummerte Markdown-minnefiler (~/.grok/memory-v2/*/MEMORY.md, ~/.claude/CLAUDE.md, ~/.gemini/GEMINI.md) så Aeye kjenner oppsettet og preferansene dine.", sv: "Läser Markdown-minnesfiler från Grok, Claude och Gemini så Aeye känner till dina preferenser.", da: "Læser Markdown-hukommelsesfiler fra Grok, Claude og Gemini så Aeye kender dine præferencer.", de: "Liest kuratierte Markdown-Memory-Dateien von Grok, Claude und Gemini schreibgeschützt ein.", fr: "Lecture seule des fichiers mémoire Markdown de Grok, Claude et Gemini pour connaître vos préférences.", es: "Lectura de archivos de memoria Markdown de Grok, Claude y Gemini para conocer tus preferencias.", pt: "Leitura dos arquivos de memória Markdown do Grok, Claude e Gemini para conhecer suas preferências.", it: "Lettura dei file di memoria Markdown di Grok, Claude e Gemini per conoscere le tue preferenze.", pl: "Tylko do odczytu plików pamięci Markdown z Grok, Claude i Gemini.", ja: "Grok・Claude・GeminiのMarkdownメモリファイルを読み取り専用で参照します。", zh: "只读同步 Grok、Claude 和 Gemini 的 Markdown 记忆文件，自动了解你的偏好与技术栈。" },
+    removeProv:    { en: "Remove provider from Aeye (can be restored below)", no: "Fjern tilbyder fra Aeye (kan gjenopprettes under)", sv: "Ta bort leverantör från Aeye (kan återställas nedan)", da: "Fjern udbyder fra Aeye (kan gendannes nedenfor)", de: "Anbieter aus Aeye entfernen (unten wiederherstellbar)", fr: "Retirer ce fournisseur d'Aeye (restaurable ci-dessous)", es: "Quitar proveedor de Aeye (restaurable abajo)", pt: "Remover provedor do Aeye (restaurável abaixo)", it: "Rimuovi provider da Aeye (ripristinabile sotto)", pl: "Usuń dostawcę z Aeye (można przywrócić poniżej)", ja: "Aeyeからプロバイダーを削除（下から復元可能）", zh: "从 Aeye 移除此服务商（可在下方恢复）" },
+    removedProvs:  { en: "Removed providers (click to restore):", no: "Fjernede tilbydere (klikk for å gjenopprette):", sv: "Borttagna leverantörer (klicka för att återställa):", da: "Fjernede udbydere (klik for at gendanne):", de: "Entfernte Anbieter (Klick zum Wiederherstellen):", fr: "Fournisseurs retirés (cliquer pour restaurer) :", es: "Proveedores quitados (clic para restaurar):", pt: "Provedores removidos (clique para restaurar):", it: "Provider rimossi (clicca per ripristinare):", pl: "Usunięci dostawcy (kliknij, aby przywrócić):", ja: "削除済みプロバイダー（クリックで復元）:", zh: "已移除的服务商（点击恢复）：" },
+    tipStickyToggle:{ en: "Toggle sticky prompt (automatically stays active across screenshots)", no: "Slå på/av sticky prompt (blir stående aktiv på nye skjermbilder)", sv: "Växla sticky prompt (förblir aktiv på nya skärmbilder)", da: "Skift sticky prompt (forbliver aktiv på nye skærmbilleder)", de: "Sticky-Prompt umschalten (bleibt über Screenshots hinweg aktiv)", fr: "Basculer le prompt persistant (reste actif entre captures)", es: "Alternar prompt fijo (permanece activo entre capturas)", pt: "Alternar prompt fixo (permanece ativo entre capturas)", it: "Attiva/disattiva prompt fisso (resta attivo tra gli screenshot)", pl: "Przełącz przypięty prompt (pozostaje aktywny na kolejnych zrzutach)", ja: "スティッキープロンプトを切替（新しいスクリーンショットでも有効）", zh: "切换常驻提示词（跨截图保持生效）" }
   })
 
   function t(key) {
@@ -303,17 +313,44 @@ BarWidget {
     return String(st && st.label ? st.label : vk)
   }
 
+  function isProviderHidden(vendorKey) {
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk.length === 0 || !Array.isArray(hiddenProviders)) return false
+    for (var i = 0; i < hiddenProviders.length; i++) {
+      if (String(hiddenProviders[i] || "").toLowerCase() === vk) return true
+    }
+    return false
+  }
+
+  readonly property var visibleProviderStatuses: {
+    var out = []
+    for (var i = 0; i < providerStatuses.length; i++) {
+      var st = providerStatuses[i]
+      if (st && st.vendor && !isProviderHidden(st.vendor)) out.push(st)
+    }
+    return out
+  }
+
+  readonly property var hiddenProviderStatuses: {
+    var out = []
+    for (var i = 0; i < providerStatuses.length; i++) {
+      var st = providerStatuses[i]
+      if (st && st.vendor && isProviderHidden(st.vendor)) out.push(st)
+    }
+    return out
+  }
+
   readonly property var providerTabs: {
     if (providerStatuses && providerStatuses.length > 0) {
       var out = []
       for (var i = 0; i < providerStatuses.length; i++) {
         var st = providerStatuses[i]
-        if (!st || !st.vendor) continue
+        if (!st || !st.vendor || isProviderHidden(st.vendor)) continue
         out.push({ key: String(st.vendor), label: shortProviderLabel(st) })
       }
-      if (out.length > 0) return out
+      return out
     }
-    return [
+    var fallback = [
       { key: "gemini",    label: "Gemini" },
       { key: "anthropic", label: "Anthropic" },
       { key: "xai",       label: "xAI" },
@@ -321,6 +358,11 @@ BarWidget {
       { key: "qwen",      label: "Qwen" },
       { key: "local",     label: "Local" }
     ]
+    var filtered = []
+    for (var f = 0; f < fallback.length; f++) {
+      if (!isProviderHidden(fallback[f].key)) filtered.push(fallback[f])
+    }
+    return filtered
   }
 
   function modelRequiresApiOnly(vendorKey, id) {
@@ -354,9 +396,10 @@ BarWidget {
     if (!m) return false
     var id = String(m.id || "").toLowerCase()
     var vk = String(m.vendorKey || "").toLowerCase()
+    if (isProviderHidden(vk)) return false
     var st = providerStatusFor(vk)
     if (id.indexOf("gpt-oss-") === 0) {
-      return hasCliForModel(vk, id) || (st !== null && st.hasApi === true)
+      return (!isProviderHidden("gemini") && hasCliForModel(vk, id)) || (st !== null && st.hasApi === true)
     }
     if (!st) return false
     if (modelRequiresApiOnly(vk, id)) return st.hasApi === true
@@ -441,8 +484,8 @@ BarWidget {
 
   readonly property int readyProviderCount: {
     var n = 0
-    for (var i = 0; i < providerStatuses.length; i++)
-      if (providerStatuses[i] && providerStatuses[i].ready) n += 1
+    for (var i = 0; i < visibleProviderStatuses.length; i++)
+      if (visibleProviderStatuses[i] && visibleProviderStatuses[i].ready) n += 1
     return n
   }
 
@@ -1145,7 +1188,18 @@ BarWidget {
               anchors.margins: Style.space(8)
               spacing: Style.space(6)
 
+              PlainText {
+                visible: root.providerTabs.length === 0
+                width: parent.width
+                text: root.t("removedProvs") + " " + root.t("apiSec")
+                color: root.dim
+                font.family: root.face
+                font.pixelSize: Style.font.caption
+                wrapMode: Text.WordWrap
+              }
+
               Flow {
+                visible: root.providerTabs.length > 0
                 width: parent.width
                 spacing: Style.space(4)
                 Repeater {
@@ -2133,7 +2187,7 @@ BarWidget {
               anchors.right: parent.right
               anchors.rightMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter
-              text: root.readyProviderCount + "/" + Math.max(4, root.providerStatuses.length)
+              text: root.readyProviderCount + "/" + root.visibleProviderStatuses.length
               color: root.readyProviderCount > 0 ? root.colSuccess : Commons.Color.urgent
               font.family: root.face
               font.pixelSize: Style.font.caption
@@ -2168,7 +2222,7 @@ BarWidget {
             }
 
             Repeater {
-              model: root.providerStatuses
+              model: root.visibleProviderStatuses
               delegate: Column {
                 required property var modelData
                 readonly property bool isEditing: root.editingVendor === modelData.vendor
@@ -2312,6 +2366,36 @@ BarWidget {
                         }
                       }
                     }
+
+                    // Remove / hide provider button
+                    Rectangle {
+                      width: Style.space(18)
+                      height: Style.space(18)
+                      anchors.verticalCenter: parent.verticalCenter
+                      radius: Style.space(4)
+                      color: rmProvMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.20) : "transparent"
+
+                      PlainText {
+                        anchors.centerIn: parent
+                        text: "×"
+                        color: rmProvMouse.containsMouse ? Commons.Color.urgent : root.dim
+                        font.family: root.face
+                        font.pixelSize: Style.font.caption
+                        font.bold: true
+                      }
+
+                      MouseArea {
+                        id: rmProvMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("removeProv"))
+                        onClicked: {
+                          if (root.editingVendor === modelData.vendor) root.editingVendor = ""
+                          if (root.svc) root.svc.requestSetProviderHidden(modelData.vendor, true)
+                        }
+                      }
+                    }
                   }
                 }
 
@@ -2423,6 +2507,56 @@ BarWidget {
                 }
               }
             }
+
+            // Restore removed/hidden providers strip
+            Column {
+              visible: root.hiddenProviderStatuses.length > 0
+              width: parent.width
+              spacing: Style.space(4)
+
+              PlainText {
+                width: parent.width
+                text: root.t("removedProvs")
+                color: root.dim
+                font.family: root.face
+                font.pixelSize: Math.max(9, Style.font.caption - 1)
+              }
+
+              Flow {
+                width: parent.width
+                spacing: Style.space(4)
+
+                Repeater {
+                  model: root.hiddenProviderStatuses
+                  delegate: Rectangle {
+                    required property var modelData
+                    width: restChipLbl.implicitWidth + Style.space(12)
+                    height: Style.space(22)
+                    radius: Style.space(5)
+                    color: restChipMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.18) : root.surface
+                    border.width: 1
+                    border.color: restChipMouse.containsMouse ? Commons.Color.accent : root.softLine
+
+                    PlainText {
+                      id: restChipLbl
+                      anchors.centerIn: parent
+                      text: "+ " + modelData.label
+                      color: restChipMouse.containsMouse ? Commons.Color.accent : root.dim
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, Style.font.caption - 1)
+                    }
+
+                    MouseArea {
+                      id: restChipMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: if (root.svc) root.svc.requestSetProviderHidden(modelData.vendor, false)
+                    }
+                  }
+                }
+              }
+            }
           }
         }
 
@@ -2474,6 +2608,52 @@ BarWidget {
             width: parent.width
             spacing: Style.space(6)
 
+            Rectangle {
+              visible: root.stickyPrompt !== "" && root.customPrompts.indexOf(root.stickyPrompt) < 0
+              width: Math.min(optionsPageCol.width, orphanStickyRow.implicitWidth + Style.space(14))
+              height: Style.space(24)
+              radius: height / 2
+              color: Util.alpha(Commons.Color.accent, 0.18)
+              border.width: 1
+              border.color: Commons.Color.accent
+
+              Row {
+                id: orphanStickyRow
+                anchors.centerIn: parent
+                spacing: Style.space(5)
+                PlainText {
+                  text: "📌"
+                  color: Commons.Color.accent
+                  font.family: root.face
+                  font.pixelSize: Math.max(9, Style.font.caption - 1)
+                }
+                PlainText {
+                  text: root.stickyPrompt
+                  color: Commons.Color.accent
+                  font.family: root.face
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  elide: Text.ElideRight
+                  width: Math.min(implicitWidth, optionsPageCol.width - Style.space(52))
+                }
+                PlainText {
+                  text: "×"
+                  color: orphanStickyClrMouse.containsMouse ? Commons.Color.urgent : root.dim
+                  font.family: root.face
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  MouseArea {
+                    id: orphanStickyClrMouse
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (root.svc) root.svc.requestSetStickyPrompt("")
+                  }
+                }
+              }
+            }
+
             Flow {
               width: parent.width
               spacing: Style.space(5)
@@ -2483,24 +2663,47 @@ BarWidget {
                 model: root.customPrompts
                 delegate: Rectangle {
                   required property string modelData
+                  readonly property bool isSticky: root.stickyPrompt === modelData
                   width: Math.min(optionsPageCol.width, pRow.implicitWidth + Style.space(14))
                   height: Style.space(24)
                   radius: height / 2
-                  color: root.surface
+                  color: isSticky ? Util.alpha(Commons.Color.accent, 0.18) : root.surface
                   border.width: 1
-                  border.color: root.softLine
+                  border.color: isSticky ? Commons.Color.accent : root.softLine
 
                   Row {
                     id: pRow
                     anchors.centerIn: parent
                     spacing: Style.space(5)
                     PlainText {
+                      text: isSticky ? "📌" : "○"
+                      color: isSticky ? Commons.Color.accent : root.dim
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, Style.font.caption - 1)
+                      MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipStickyToggle"))
+                        onClicked: if (root.svc) root.svc.requestSetStickyPrompt(isSticky ? "" : modelData)
+                      }
+                    }
+                    PlainText {
                       text: modelData
-                      color: root.fg
+                      color: isSticky ? Commons.Color.accent : root.fg
                       font.family: root.face
                       font.pixelSize: Style.font.caption
+                      font.bold: isSticky
                       elide: Text.ElideRight
-                      width: Math.min(implicitWidth, optionsPageCol.width - Style.space(34))
+                      width: Math.min(implicitWidth, optionsPageCol.width - Style.space(52))
+                      MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: root.setPopoutHover(containsMouse, root.t("tipStickyToggle"))
+                        onClicked: if (root.svc) root.svc.requestSetStickyPrompt(isSticky ? "" : modelData)
+                      }
                     }
                     PlainText {
                       text: "×"

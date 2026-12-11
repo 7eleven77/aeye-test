@@ -63,13 +63,23 @@ base_pictures_dir() {
   printf '%s\n' "${dir:-$HOME/Pictures}"
 }
 
+aeye_screenshots_dir() {
+  if [[ -n ${AEYE_SCREENSHOT_DIR:-} ]]; then
+    printf '%s\n' "$AEYE_SCREENSHOT_DIR"
+    return
+  fi
+  local base
+  base="$(base_pictures_dir)"
+  printf '%s/Aeye\n' "$base"
+}
+
 ensure_cfg() {
   mkdir -p "$(dirname "$cfg")"
   if [[ ! -f $cfg && -f $legacy_cfg ]]; then
     cp -- "$legacy_cfg" "$cfg"
   fi
   if [[ ! -f $cfg ]]; then
-    printf '%s\n' '{"provider":"agy","model":"gemini-3.8-flash-high","autosend":false,"minimizeOnSend":true,"showReason":false,"watch":false,"lang":"auto","minimalMode":false,"systemDebug":false,"lastSaveDir":"~/Documents","customPrompts":[]}' >"$cfg"
+    printf '%s\n' '{"provider":"agy","model":"gemini-3.8-flash-high","autosend":false,"minimizeOnSend":true,"showReason":false,"watch":false,"lang":"auto","minimalMode":false,"systemDebug":false,"lastSaveDir":"~/Documents","customPrompts":[],"hiddenProviders":[],"stickyPrompt":""}' >"$cfg"
   fi
 }
 
@@ -1047,13 +1057,126 @@ cmd_stealth_off() {
 cmd_copy() {
   local text="${1:-}"
   [[ -n $text ]] || exit 0
-  printf '%s' "$text" | wl-copy >/dev/null 2>&1 || true
+  printf '%s' "$text" | wl-copy --type text/plain >/dev/null 2>&1 || true
 }
 
 cmd_copy_last() {
   local last="$runtime_dir/last-answer.txt"
   [[ -f $last ]] || exit 0
-  wl-copy <"$last" >/dev/null 2>&1 || true
+  wl-copy --type text/plain <"$last" >/dev/null 2>&1 || true
+}
+
+cmd_hypr_close_guard() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
+
+  # Detect which of SUPER+Q / SUPER+W are currently bound to Hyprland's stock close-window
+  # dispatcher so we never overwrite custom user bindings.
+  local chords=""
+  if command -v python3 >/dev/null 2>&1; then
+    chords="$(hyprctl binds -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    binds = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+found = []
+for b in binds:
+    if b.get("modmask") != 64:
+        continue
+    k = str(b.get("key") or "").upper()
+    if k not in ("Q", "W"):
+        continue
+    disp = str(b.get("dispatcher") or "").lower()
+    if "close" in disp or "killactive" in disp:
+        chord = "SUPER + " + k
+        if chord not in found:
+            found.append(chord)
+print(" ".join(found))
+' 2>/dev/null || true)"
+  fi
+  [[ -n $chords ]] || return 0
+
+  local lua_chords="" c
+  for c in $chords; do
+    if [[ $c == "SUPER" || $c == "+" ]]; then
+      continue
+    fi
+    lua_chords="${lua_chords}\"SUPER + ${c}\","
+  done
+  [[ -n $lua_chords ]] || return 0
+
+  local lua_code
+  lua_code="if _G.__aeye_close_guard_v1 then return end
+_G.__aeye_close_guard_v1 = true
+local function aeye_or_close()
+  local snap = hl.get_layers({ namespace = \"omasnap\" })
+  if snap then
+    for _, s in ipairs(snap) do
+      if s.mapped ~= false then
+        hl.dispatch(hl.dsp.window.close())
+        return
+      end
+    end
+  end
+  local layers = hl.get_layers({ namespace = \"aeye\" })
+  if layers then
+    for _, l in ipairs(layers) do
+      if l.mapped ~= false then
+        hl.exec_cmd(\"omarchy-shell shell call io.github.7eleven77.aeye close '{}'\")
+        return
+      end
+    end
+  end
+  hl.dispatch(hl.dsp.window.close())
+end
+for _, chord in ipairs({${lua_chords}}) do
+  if o and o.rebind then
+    o.rebind(chord, \"Close window\", aeye_or_close)
+    if o.bind_expressions then
+      o.bind_expressions[\"Close window\"] = \"hl.dsp.window.close()\"
+    end
+  else
+    hl.unbind(chord)
+    hl.bind(chord, aeye_or_close, { description = \"Close window\" })
+  end
+end"
+
+  hyprctl eval "$lua_code" >/dev/null 2>&1 || true
+}
+
+cmd_hypr_window_rule() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
+  local lua_code
+  lua_code='if _G.__aeye_win_rule_v1 then return end
+_G.__aeye_win_rule_v1 = true
+if o and o.window then
+  o.window({ class = "^org\\.quickshell$", title = "^Aeye$" }, { float = true })
+  o.window({ class = "^org\\.quickshell$", title = "^Aeye$" }, { center = true })
+else
+  hl.window_rule({ match = { class = "^org\\.quickshell$", title = "^Aeye$" }, float = true })
+  hl.window_rule({ match = { class = "^org\\.quickshell$", title = "^Aeye$" }, center = true })
+end'
+  hyprctl eval "$lua_code" >/dev/null 2>&1 || true
+}
+
+cmd_hypr_window_action() {
+  local action="${1:-}"
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
+  case "$action" in
+    float)
+      hyprctl dispatch togglefloating >/dev/null 2>&1 \
+        || hyprctl eval 'hl.dispatch(hl.dsp.window.float())' >/dev/null 2>&1 \
+        || true
+      ;;
+    maximize)
+      hyprctl dispatch fullscreen 1 >/dev/null 2>&1 \
+        || hyprctl eval 'hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized" }))' >/dev/null 2>&1 \
+        || true
+      ;;
+  esac
 }
 
 cmd_export_file() {
@@ -1238,12 +1361,15 @@ cmd_notify() {
 }
 
 cmd_watch() {
-  local dir base
+  local dir base aeye_dir
   dir="$(pictures_dir)"
   base="$(base_pictures_dir)"
+  aeye_dir="$(aeye_screenshots_dir)"
+  mkdir -p "$aeye_dir" 2>/dev/null || true
   local dirs=()
-  [[ -d $dir ]] && dirs+=("$dir")
-  [[ -d $base && $base != "$dir" ]] && dirs+=("$base")
+  [[ -d $aeye_dir ]] && dirs+=("$aeye_dir")
+  [[ -d $dir && $dir != "$aeye_dir" ]] && dirs+=("$dir")
+  [[ -d $base && $base != "$dir" && $base != "$aeye_dir" ]] && dirs+=("$base")
   [[ ${#dirs[@]} -gt 0 ]] || fail "pictures folder not found: $dir"
   exec inotifywait -m -q -e close_write,moved_to --format '%w%f' "${dirs[@]}"
 }
@@ -1340,8 +1466,62 @@ cmd_control() {
 cmd_terminal() {
   local text="${1:-}"
   [[ -n $text ]] || fail "empty terminal payload"
-  printf '%s' "$text" | wl-copy || true
-  omarchy-agent --prompt "$text" >/dev/null 2>&1 &
+  printf '%s' "$text" | wl-copy --type text/plain >/dev/null 2>&1 || true
+
+  local before_addrs=""
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v python3 >/dev/null 2>&1; then
+    before_addrs="$(hyprctl clients -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    for c in json.load(sys.stdin):
+        a = c.get("address")
+        if a:
+            print(a)
+except Exception:
+    pass
+' 2>/dev/null || true)"
+  fi
+
+  if command -v setsid >/dev/null 2>&1; then
+    setsid -f omarchy-agent --prompt "$text" </dev/null >/dev/null 2>&1 || omarchy-agent --prompt "$text" </dev/null >/dev/null 2>&1 &
+  else
+    omarchy-agent --prompt "$text" </dev/null >/dev/null 2>&1 &
+  fi
+
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v python3 >/dev/null 2>&1; then
+    local i=0 new_addr=""
+    while ((i < 35)); do
+      sleep 0.1
+      new_addr="$(BEFORE_ADDRS="$before_addrs" hyprctl clients -j 2>/dev/null | python3 -c '
+import json, os, sys
+before = set(x.strip() for x in os.environ.get("BEFORE_ADDRS", "").splitlines() if x.strip())
+try:
+    clients = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+preferred = ""
+fallback = ""
+for c in clients:
+    addr = str(c.get("address") or "")
+    if not addr or addr in before:
+        continue
+    cls = str(c.get("class") or "").lower()
+    if "omarchy.agent" in cls or "agent" in cls:
+        preferred = addr
+        break
+    if not fallback:
+        fallback = addr
+print(preferred or fallback)
+' 2>/dev/null || true)"
+      if [[ -n $new_addr ]]; then
+        hyprctl dispatch focuswindow "address:$new_addr" >/dev/null 2>&1 \
+          || hyprctl eval "local w = hl.get_window(\"address:${new_addr}\"); if w then hl.dispatch(hl.dsp.focus({ window = w })) end" >/dev/null 2>&1 \
+          || true
+        break
+      fi
+      i=$((i + 1))
+    done
+  fi
 }
 
 file_sig() {
@@ -1550,9 +1730,10 @@ cmd_edit() {
 
 # Capture region into an isolated 0700 staging directory under $runtime_dir so a cancelled capture
 # can never pick up unrelated images created concurrently in ~/Pictures or ~/Pictures/Screenshots.
+# Completed captures are saved into the dedicated Aeye screenshots folder (~/Pictures/Aeye).
 capture_region_isolated() {
   ensure_runtime
-  local cap_dir dest_dir out captured="" final_path=""
+  local cap_dir dest_dir out captured="" final_path="" base_name="" stem="" ext="" n=1
   cap_dir="$(mktemp -d "$runtime_dir/cap.XXXXXX")"
   chmod 700 "$cap_dir" 2>/dev/null || true
   if command -v omasnap >/dev/null 2>&1; then
@@ -1566,13 +1747,21 @@ capture_region_isolated() {
     rm -rf -- "$cap_dir" 2>/dev/null || true
     return 1
   fi
-  dest_dir="$(pictures_dir)"
+  dest_dir="$(aeye_screenshots_dir)"
   mkdir -p "$dest_dir" 2>/dev/null || dest_dir="$runtime_dir"
-  final_path="$dest_dir/$(basename "$captured")"
+  base_name="$(basename "$captured")"
+  ext="${base_name##*.}"
+  [[ -n $ext && $ext != "$base_name" ]] || ext="png"
+  stem="aeye-$(date '+%Y-%m-%d_%H-%M-%S')"
+  final_path="$dest_dir/${stem}.${ext}"
+  while [[ -e $final_path ]]; do
+    final_path="$dest_dir/${stem}-${n}.${ext}"
+    n=$((n + 1))
+  done
   if mv -f -- "$captured" "$final_path" 2>/dev/null; then
     rm -rf -- "$cap_dir" 2>/dev/null || true
   else
-    final_path="$runtime_dir/$(basename "$captured")"
+    final_path="$runtime_dir/${stem}.${ext}"
     if mv -f -- "$captured" "$final_path" 2>/dev/null; then
       rm -rf -- "$cap_dir" 2>/dev/null || true
     else
@@ -1581,6 +1770,72 @@ capture_region_isolated() {
   fi
   [[ -f $final_path && -s $final_path ]] || return 1
   printf '%s\n' "$final_path"
+}
+
+cmd_screenshots_dir() {
+  local dir
+  dir="$(aeye_screenshots_dir)"
+  mkdir -p "$dir" 2>/dev/null || true
+  printf '%s\n' "$dir"
+}
+
+cmd_list_screenshots() {
+  local limit="${1:-24}"
+  [[ $limit =~ ^[0-9]+$ ]] || limit=24
+  (( limit > 100 )) && limit=100
+  local dir
+  dir="$(aeye_screenshots_dir)"
+  mkdir -p "$dir" 2>/dev/null || true
+  python3 -B - "$dir" "$limit" <<'PY'
+import datetime, json, os, sys
+
+folder = sys.argv[1]
+limit = max(1, int(sys.argv[2]))
+exts = {".png", ".jpg", ".jpeg", ".webp"}
+items = []
+if os.path.isdir(folder):
+    try:
+        with os.scandir(folder) as it:
+            for entry in it:
+                if not entry.is_file() or entry.name.startswith("."):
+                    continue
+                _, ext = os.path.splitext(entry.name)
+                if ext.lower() not in exts:
+                    continue
+                try:
+                    st = entry.stat()
+                except OSError:
+                    continue
+                if st.st_size <= 0:
+                    continue
+                items.append((st.st_mtime, entry.path, entry.name))
+    except OSError:
+        pass
+
+items.sort(key=lambda x: (x[0], x[2]), reverse=True)
+now = datetime.datetime.now()
+today = now.date()
+out = []
+for mtime, path, name in items[:limit]:
+    dt = datetime.datetime.fromtimestamp(mtime)
+    time_label = dt.strftime("%H:%M") if dt.date() == today else dt.strftime("%d %b %H:%M")
+    out.append({
+        "path": path,
+        "name": name,
+        "timeLabel": time_label,
+        "mtime": int(mtime),
+    })
+print(json.dumps(out, ensure_ascii=False))
+PY
+}
+
+cmd_open_screenshots_dir() {
+  local dir
+  dir="$(aeye_screenshots_dir)"
+  mkdir -p "$dir" 2>/dev/null || true
+  if command -v xdg-open >/dev/null 2>&1; then
+    nohup xdg-open "$dir" >/dev/null 2>&1 &
+  fi
 }
 
 cmd_capture() {
@@ -1622,6 +1877,10 @@ aeye models [--lang en|no] [--vendor gemini|anthropic|xai|openai|qwen] [--refres
 aeye key-set <gemini|anthropic|xai|openai|qwen> <api-key-or-empty>
 aeye notify <title> <body> [image]
 aeye capture
+aeye capture-path
+aeye screenshots-dir
+aeye list-screenshots [limit]
+aeye open-screenshots-dir
 aeye edit <file>
 aeye config-set <key> <value> [string|bool|number|json]
 EOF
@@ -1645,6 +1904,9 @@ case "${1:-}" in
   notify-error) shift; cmd_notify_error "$@" ;;
   copy) shift; cmd_copy "${1:-}" ;;
   copy-last) cmd_copy_last ;;
+  hypr-close-guard) cmd_hypr_close_guard ;;
+  hypr-window-rule) cmd_hypr_window_rule ;;
+  hypr-window-action) shift; cmd_hypr_window_action "${1:-}" ;;
   agents) cmd_agents ;;
   pause) cmd_control STOP ;;
   resume) cmd_control CONT ;;
@@ -1653,6 +1915,9 @@ case "${1:-}" in
   edit) shift; cmd_edit "${1:-}" ;;
   capture) shift; cmd_capture "$@" ;;
   capture-path) shift; cmd_capture_path "$@" ;;
+  screenshots-dir) cmd_screenshots_dir ;;
+  list-screenshots) shift; cmd_list_screenshots "${1:-24}" ;;
+  open-screenshots-dir) cmd_open_screenshots_dir ;;
   open) cmd_open ;;
   stealth-off) cmd_stealth_off ;;
   config-set) shift; cmd_config_set "$@" ;;

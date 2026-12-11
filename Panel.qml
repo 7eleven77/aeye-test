@@ -41,6 +41,8 @@ Item {
   property string editUpdatedPath: ""
   property string lastEditedWatchPath: ""
   property double lastEditedWatchMs: 0
+  property string lastComposedPath: ""
+  property double lastComposedMs: 0
   property bool pendingEditedShot: false
   property string modelPickerVendorFilter: "all"
   property bool modelPickerAddOpen: false
@@ -63,12 +65,21 @@ Item {
   property real customX: 0
   property real customY: 0
   property var customPrompts: []
+  property string stickyPrompt: ""
+  property var hiddenProviders: []
   property var customModels: []
   property var availableModels: ({})
   property bool loadingModels: false
   property var aiPrompts: []
-  property int recommendedModelIdx: -1
-  property string recommendedCategory: ""
+  property int suggestionIdx: 0
+  property int revealedActionsTurn: -2
+  property int saveTargetTurn: -2
+  property string saveTargetText: ""
+  property bool promptsDrawerOpen: false
+  property bool screenshotsDrawerOpen: false
+  property string screenshotsDirDisplay: "~/Pictures/Aeye"
+  property var recentScreenshots: []
+  property bool loadingScreenshots: false
   property bool stealthPopupOpen: false
   property string stealthPopupAnswer: ""
   property bool stealthPopupError: false
@@ -105,6 +116,9 @@ Item {
   property bool historyDrawerOpen: false
   property string currentSessionId: ""
   property string detectedCategory: ""
+  property int hintModelIdx: -1
+  property string hintCategory: ""
+  property bool hintDismissed: false
   property string handoffFromLabel: ""
   property string activeTurnModelLabel: ""
   property var chatHistory: []
@@ -206,9 +220,62 @@ Item {
   readonly property color colSuccess: themeGreenHex !== "" ? themeGreenHex : Commons.Color.accent
   readonly property color colReady: Commons.Color.accent
 
-  readonly property int pad: Style.space(16)
-  readonly property int radius: Style.cornerRadius > 0 ? Style.cornerRadius : Style.space(12)
+  // Responsive autoscaling factor tied to active screen dimensions so the HUD stays proportional across monitors and never collapses in docked mode
+  readonly property real uiScale: {
+    var sw = (win.screen && win.screen.width > 0) ? win.screen.width : (Screen.width > 0 ? Screen.width : (winRoot.width > 0 ? winRoot.width : 1920))
+    var sh = (win.screen && win.screen.height > 0) ? win.screen.height : (Screen.height > 0 ? Screen.height : (winRoot.height > 0 ? winRoot.height : 1080))
+    var ratio = Math.min(sw / 1920.0, sh / 1080.0)
+    return Math.max(0.88, Math.min(1.14, 0.98 + (ratio - 1.0) * 0.30))
+  }
+  function sp(n) { return Math.max(1, Math.round(Style.space(n) * uiScale)) }
+  function fs(px) { return Math.max(10, Math.round(px * uiScale)) }
+
+  readonly property int pad: sp(12)
+  readonly property int radius: Style.cornerRadius > 0 ? Math.min(Style.cornerRadius, sp(11)) : sp(10)
   readonly property string face: Style.font.family
+
+  // Unified inline gray ghost suggestions (AI follow-ups first, then saved prompts)
+  readonly property var inlineSuggestions: {
+    var out = []
+    for (var i = 0; i < aiPrompts.length; i++) {
+      var a = String(aiPrompts[i] || "").replace(/^\s+|\s+$/g, "")
+      if (a.length > 0 && out.indexOf(a) < 0) out.push(a)
+    }
+    for (var j = 0; j < customPrompts.length; j++) {
+      var c = String(customPrompts[j] || "").replace(/^\s+|\s+$/g, "")
+      if (c.length > 0 && c !== stickyPrompt && out.indexOf(c) < 0) out.push(c)
+    }
+    return out
+  }
+
+  // On Turn 1 (no AI follow-ups yet), an armed sticky prompt owns empty-input Enter + gray preview
+  readonly property bool showingStickyPlaceholder: aiPrompts.length === 0 && stickyPrompt !== ""
+
+  readonly property string activeGhostSuggestion: {
+    if (inlineSuggestions.length === 0) return ""
+    var idx = ((suggestionIdx % inlineSuggestions.length) + inlineSuggestions.length) % inlineSuggestions.length
+    return inlineSuggestions[idx]
+  }
+
+  readonly property string matchingGhostCompletion: {
+    var typed = String(draft || "")
+    if (typed.length === 0) return showingStickyPlaceholder ? "" : activeGhostSuggestion
+    var low = typed.toLowerCase()
+    var active = activeGhostSuggestion
+    if (active.length > typed.length && active.toLowerCase().indexOf(low) === 0) return active
+    for (var i = 0; i < inlineSuggestions.length; i++) {
+      var s = inlineSuggestions[i]
+      if (s.length > typed.length && s.toLowerCase().indexOf(low) === 0) return s
+    }
+    return ""
+  }
+
+  readonly property string matchingGhostSuffix: {
+    var typed = String(draft || "")
+    var full = matchingGhostCompletion
+    if (typed.length === 0 || full.length <= typed.length) return ""
+    return full.substring(typed.length)
+  }
 
   // Støttede språk i Omarchy
   readonly property var supportedLocales: [
@@ -286,14 +353,14 @@ Item {
     tipSysDebugHud: { en: "System Debug ON — read-only diagnostics (journalctl, failed units, Hyprland, disk/RAM) attached. Click to disable.", no: "System Debug PÅ — lesebeskyttet diagnostikk (journalctl, feilede tjenester, Hyprland, disk/RAM) legges ved. Klikk for å slå av.", sv: "System Debug PÅ — skrivskyddad diagnostik bifogas. Klicka för att stänga av.", da: "System Debug TIL — skrivebeskyttet diagnostik vedhæftes. Klik for at slå fra.", de: "System-Debug AN — Nur-Lese-Diagnose wird angehängt. Klicken zum Ausschalten.", fr: "System Debug ON — diagnostic lecture seule joint. Cliquer pour désactiver.", es: "System Debug SÍ — diagnóstico de solo lectura adjunto. Clic para desactivar.", pt: "System Debug ON — diagnóstico somente leitura anexado. Clique para desativar.", it: "System Debug ON — diagnostica sola lettura allegata. Clicca per disattivare.", pl: "System Debug WŁ — diagnostyka tylko do odczytu. Kliknij, aby wyłączyć.", ja: "システムデバッグON — 読み取り専用診断を添付。クリックでOFF。", zh: "系统调试已开启 — 附加只读系统诊断。点击关闭。" },
     pin:        { en: "+ Pin", no: "+ Lagre", sv: "+ Fäst", da: "+ Fastgør", de: "+ Pin", fr: "+ Épingler", es: "+ Fijar", pt: "+ Fixar", it: "+ Fissa", pl: "+ Przypnij", ja: "+ 保存", zh: "+ 固定" },
     send:       { en: "Send", no: "Send", sv: "Skicka", da: "Send", de: "Senden", fr: "Envoyer", es: "Enviar", pt: "Enviar", it: "Invia", pl: "Wyślij", ja: "送信", zh: "发送" },
-    placeholder:{ en: "Ask about the screenshot, or type a prompt and click '+ Pin' to save it…", no: "Spør om bildet, eller skriv et eget spørsmål og trykk '+ Lagre'…", sv: "Fråga om bilden, eller skriv en fråga och klicka '+ Fäst'…", da: "Spørg om billedet, eller skriv et spørgsmål og tryk '+ Fastgør'…", de: "Frage zum Bild stellen oder per '+ Pin' als Favorit speichern…", fr: "Posez une question sur l'image ou cliquez sur '+ Épingler'…", es: "Pregunta sobre la captura o haz clic en '+ Fijar' para guardar…", pt: "Pergunte sobre a imagem ou clique em '+ Fixar' para salvar…", it: "Chiedi dell'immagine o clicca su '+ Fissa' per salvare…", pl: "Zapytaj o zrzut ekranu lub kliknij '+ Przypnij', aby zapisać…", ja: "画像について質問するか、入力して「+ 保存」でピン留め…", zh: "询问关于截图的问题，或输入后点击“+ 固定”保存为快捷按钮…" },
-    defaultHint:{ en: "Tip: Type a favorite question and click '★ + Pin' to create your own buttons.", no: "Tips: Skriv et favorittspørsmål og trykk '★ + Lagre' for å lage dine egne knapper.", sv: "Tips: Skriv en favoritfråga och klicka '★ + Fäst' för egna knappar.", da: "Tip: Skriv et favoritspørgsmål og klik '★ + Fastgør' for egne knapper.", de: "Tipp: Frage eingeben und '★ + Pin' klicken, um eigene Buttons zu erstellen.", fr: "Astuce : Tapez une question et cliquez sur '★ + Épingler' pour créer vos boutons.", es: "Consejo: Escribe una pregunta y pulsa '★ + Fijar' para crear tus propios botones.", pt: "Dica: Digite uma pergunta e clique em '★ + Fixar' para criar seus botões.", it: "Consiglio: Scrivi una domanda e clicca '★ + Fissa' per creare i tuoi pulsanti.", pl: "Wskazówka: Wpisz pytanie i kliknij '★ + Przypnij', aby utworzyć własny przycisk.", ja: "ヒント: よく使う質問を入力して「★ + 保存」を押すと専用ボタンを作れます。", zh: "提示：输入常用问题并点击“★ + 固定”即可创建自定义快捷按钮。" },
+    placeholder:{ en: "Ask about screenshot…", no: "Spør om skjermbildet…", sv: "Fråga om bilden…", da: "Spørg om billedet…", de: "Frage zum Bild…", fr: "Question sur l'image…", es: "Pregunta sobre la captura…", pt: "Pergunte sobre a imagem…", it: "Chiedi dell'immagine…", pl: "Zapytaj o zrzut…", ja: "画像について質問…", zh: "询问关于截图的问题…" },
+    defaultHint:{ en: "Tip: Use 📌 for sticky prompts, Tab to fill gray suggestions, or click a message for Select/Save/Copy.", no: "Tips: Bruk 📌 for sticky prompts, Tab for grå forslag, eller klikk en melding for Velg/Lagre/Kopier.", sv: "Tips: Använd 📌 för sticky prompts, Tab för grå förslag eller klicka på ett meddelande.", da: "Tip: Brug 📌 til sticky prompts, Tab til grå forslag eller klik på en besked.", de: "Tipp: 📌 für Sticky-Prompts, Tab für graue Vorschläge oder Nachricht anklicken.", fr: "Astuce : 📌 pour les prompts persistants, Tab pour les suggestions ou cliquez sur un message.", es: "Consejo: usa 📌 para prompts fijos, Tab para sugerencias o haz clic en un mensaje.", pt: "Dica: use 📌 para prompts fixos, Tab para sugestões ou clique na mensagem.", it: "Consiglio: usa 📌 per i prompt fissi, Tab per i suggerimenti o clicca sul messaggio.", pl: "Wskazówka: 📌 dla przypiętych promptów, Tab dla podpowiedzi lub kliknij wiadomość.", ja: "ヒント: 📌でスティッキー設定、Tabで候補入力、メッセージクリックで操作表示。", zh: "提示：📌 设置常驻提示词，Tab 补全灰色建议，点击消息显示操作。" },
     tipStatusReady:    { en: "Screenshot loaded — type a question or turn Auto ON to analyze", no: "Skjermbilde klart — skriv et spørsmål eller skru på Auto for analyse", sv: "Skärmbild klar — skriv en fråga eller slå på Auto för analys", da: "Skærmbillede klar — skriv et spørgsmål eller slå Auto til", de: "Screenshot bereit — Frage stellen oder Auto einschalten", fr: "Capture prête — posez une question ou activez Auto", es: "Captura lista — escribe una pregunta o activa Auto", pt: "Captura pronta — faça uma pergunta ou ative Auto", it: "Screenshot pronto — fai una domanda o attiva Auto", pl: "Zrzut gotowy — zadaj pytanie lub włącz Auto", ja: "準備完了 — 質問を入力するか自動解析をONにしてください", zh: "截图就绪 — 输入问题或开启自动分析" },
     tipStatusScanning: { en: "AI model is currently analyzing the screenshot", no: "AI-modellen analyserer skjermbildet nå", sv: "AI-modellen analyserar skärmbilden nu", da: "AI-modellen analyserer skærmbilledet nu", de: "Das KI-Modell analysiert das Bildschirmfoto", fr: "Le modèle IA analyse la capture d'écran", es: "El modelo de IA está analizando la captura", pt: "O modelo de IA está analisando a captura", it: "Il modello IA sta analizzando lo screenshot", pl: "Model AI analizuje zrzut ekranu", ja: "AIモデルがスクリーンショットを解析中です", zh: "AI模型正在分析截图" },
     tipStatusPaused:   { en: "Analysis is paused — click Resume to continue", no: "Analysen er pauset — trykk Fortsett for å kjøre videre", sv: "Analysen är pausad — klicka Fortsätt för att fortsätta", da: "Analysen er pauset — klik Fortsæt for at fortsætte", de: "Analyse pausiert — auf Weiter klicken zum Fortfahren", fr: "Analyse en pause — cliquez sur Reprendre", es: "Análisis pausado — pulsa Reanudar para continuar", pt: "Análise pausada — clique em Retomar", it: "Analisi in pausa — clicca Riprendi", pl: "Analiza wstrzymana — kliknij Wznów", ja: "解析を一時停止中 — 「再開」で続行します", zh: "分析已暂停 — 点击“继续”恢复" },
     tipStatusViewed:   { en: "Answer ready — ask a follow-up or copy the result", no: "Svar klart — still oppfølgingsspørsmål eller kopier svaret", sv: "Svar klart — ställ en följdfråga eller kopiera svaret", da: "Svar klar — stil et opfølgningsspørgsmål eller kopiér", de: "Antwort bereit — Rückfrage stellen oder kopieren", fr: "Réponse prête — posez une suite ou copiez", es: "Respuesta lista — pregunta más o copia el resultado", pt: "Resposta pronta — faça outra pergunta ou copie", it: "Risposta pronta — fai un'altra domanda o copia", pl: "Odpowiedź gotowa — dopytaj lub skopiuj wynik", ja: "回答完了 — 追加質問するか結果をコピーできます", zh: "回答就绪 — 可继续追问或复制结果" },
     tipStatusIdle:     { en: "No screenshot loaded — press Super+Shift+Print to capture", no: "Ingen skjermbilde lastet — trykk Super+Shift+Print for å ta ett", sv: "Ingen skärmbild — tryck Super+Shift+Print för att fånga", da: "Intet skærmbillede — tryk Super+Shift+Print", de: "Kein Bild geladen — Super+Shift+Print zum Aufnehmen", fr: "Aucune capture — appuyez sur Super+Shift+Print", es: "Sin captura — pulsa Super+Shift+Print", pt: "Sem captura — pressione Super+Shift+Print", it: "Nessuno screenshot — premi Super+Shift+Print", pl: "Brak zrzutu — naciśnij Super+Shift+Print", ja: "画像なし — Super+Shift+Print でキャプチャ", zh: "未加载截图 — 按 Super+Shift+Print 截取" },
-    tipAuto:           { en: "Recommended for quick lookups: analyzes immediately on capture, gives a summary, and auto-generates 3 tailored follow-up questions (✦) you can click without typing. Turn OFF to annotate or type first.", no: "Smart for rask hjelp: analyserer bildet med én gang, gir en kort oppsummering og autogenererer 3 relevante oppfølgingsspørsmål (✦) du kan trykke på uten å skrive. Slå AV hvis du vil tegne eller spørre først.", sv: "Smart för snabb hjälp: analyserar direkt vid fångst, ger sammanfattning och autogenererar 3 skräddarsydda följdfrågor (✦) du kan klicka på direkt. Stäng AV om du vill rita eller skriva först.", da: "Smart til hurtig hjælp: analyserer med det samme, giver et resumé og autogenererer 3 relevante opfølgningsspørgsmål (✦) du kan klikke på uden at skrive. Slå FRA hvis du vil tegne eller skrive først.", de: "Empfohlen für schnelle Antworten: analysiert sofort, fasst zusammen und generiert automatisch 3 passende Rückfragen (✦) zum Anklicken ohne Tippen. Ausschalten, um erst zu markieren oder zu fragen.", fr: "Idéal pour aller vite : analyse dès la capture, résume et génère automatiquement 3 questions de suivi (✦) cliquables sans taper. Désactivez pour annoter ou écrire d'abord.", es: "Ideal para consultas rápidas: analiza al instante, resume y autogenera 3 preguntas de seguimiento (✦) listas para hacer clic sin escribir. Desactívalo si prefieres anotar o escribir primero.", pt: "Ótimo para consultas rápidas: analisa na hora, resume e gera automaticamente 3 perguntas sugeridas (✦) clicáveis sem digitar. Desative se preferir anotar ou perguntar antes.", it: "Consigliato per risposte rapide: analizza subito, riassume e genera automaticamente 3 domande di approfondimento (✦) cliccabili senza scrivere. Disattiva per annotare o scrivere prima.", pl: "Polecane do szybkiej pomocy: analizuje od razu, podsumowuje i automatycznie generuje 3 trafne pytania uzupełniające (✦) do kliknięcia bez pisania. Wyłącz, jeśli wolisz najpierw zaznaczyć lub napisać.", ja: "素早い確認に便利：撮影直後に要約し、入力不要でクリックできる3つの追質問（✦）を自動生成します。先に矢印描画や入力をしたい場合はOFFにしてください。", zh: "适合快速查看：截图后立即总结，并自动生成 3 个可一键点击的追问（✦），无需打字。如需先标注或手写问题可关闭。" },
+    tipAuto:           { en: "Recommended for quick lookups: analyzes immediately on capture, gives a summary, and fills gray inline follow-up suggestions in the input bar (Tab to fill, ↑↓ to cycle). Turn OFF to annotate or type first.", no: "Smart for rask hjelp: analyserer bildet med én gang, gir en kort oppsummering og viser grå oppfølgingsforslag rett i skrivefeltet (Tab for å fylle inn, ↑↓ for å bla). Slå AV hvis du vil tegne eller spørre først.", sv: "Smart för snabb hjälp: analyserar direkt vid fångst, ger sammanfattning och visar grå följdfrågor i skrivfältet (Tab för att välja, ↑↓ för att bläddra). Stäng AV om du vill rita eller skriva först.", da: "Smart til hurtig hjælp: analyserer med det samme, giver et resumé og viser grå forslag i skrivefeltet (Tab for at udfylde, ↑↓ for at skifte). Slå FRA hvis du vil tegne eller skrive først.", de: "Empfohlen für schnelle Antworten: analysiert sofort, fasst zusammen und zeigt graue Rückfragen direkt im Eingabefeld (Tab übernimmt, ↑↓ wechselt). Ausschalten, um erst zu markieren oder zu fragen.", fr: "Idéal pour aller vite : analyse dès la capture, résume et affiche des suggestions grisées dans le champ (Tab pour remplir, ↑↓ pour changer). Désactivez pour annoter ou écrire d'abord.", es: "Ideal para consultas rápidas: analiza al instante, resume y muestra sugerencias en gris dentro del campo (Tab para rellenar, ↑↓ para cambiar). Desactívalo si prefieres anotar o escribir primero.", pt: "Ótimo para consultas rápidas: analisa na hora, resume e mostra sugestões em cinza no campo de texto (Tab preenche, ↑↓ alterna). Desative se preferir anotar ou perguntar antes.", it: "Consigliato per risposte rapide: analizza subito, riassume e mostra suggerimenti in grigio nel campo (Tab compila, ↑↓ cambia). Disattiva per annotare o scrivere prima.", pl: "Polecane do szybkiej pomocy: analizuje od razu, podsumowuje i pokazuje szare podpowiedzi w polu wpisu (Tab uzupełnia, ↑↓ przełącza). Wyłącz, jeśli wolisz najpierw zaznaczyć lub napisać.", ja: "素早い確認に便利：撮影直後に要約し、入力欄にグレーの追質問候補を表示します（Tabで確定・↑↓で切替）。先に矢印描画や入力をしたい場合はOFFにしてください。", zh: "适合快速查看：截图后立即总结，并在输入框内显示灰色追问建议（Tab 补全，↑↓ 切换）。如需先标注或手写问题可关闭。" },
     tipModelPill:      { en: "Click to cycle through available AI vision models", no: "Klikk for å bytte mellom tilgjengelige AI-modeller", sv: "Klicka för att växla mellan AI-modeller", da: "Klik for at skifte mellem AI-modeller", de: "Klicken, um zwischen den KI-Modellen zu wechseln", fr: "Cliquez pour changer de modèle IA", es: "Haz clic para cambiar entre modelos de IA", pt: "Clique para alternar entre os modelos de IA", it: "Clicca per cambiare modello IA", pl: "Kliknij, aby przełączyć model AI", ja: "クリックでAIビジョンモデルを切り替え", zh: "点击切换可用的 AI 视觉模型" },
     tipStealth:        { en: "Stealth mode: analyze silently in background and notify without opening HUD", no: "Stillemodus: analyser i bakgrunnen og vis svaret som varsel uten vindu", sv: "Tyst läge: analysera i bakgrunden och visa svar som notis utan fönster", da: "Stilletilstand: analysér i baggrunden og vis svar som notifikation", de: "Still-Modus: im Hintergrund analysieren und als Benachrichtigung anzeigen", fr: "Mode discret : analyser en arrière-plan et afficher une notification", es: "Modo sigilo: analiza en segundo plano y avisa sin abrir la ventana", pt: "Modo discreto: analisa em segundo plano e notifica sem abrir a janela", it: "Modalità silenziosa: analizza in background e notifica senza finestra", pl: "Tryb cichy: analizuj w tle i pokaż wynik jako powiadomienie", ja: "ステルスモード: ウィンドウを開かずバックグラウンド解析し通知で表示", zh: "静默模式：后台静默分析并通过通知显示结果" },
     tipImage:          { en: "Show or hide screenshot preview and arrow/box/crop tools", no: "Vis eller skjul forhåndsvisning og verktøy for pil, boks og beskjæring", sv: "Visa eller dölj förhandsvisning och rit-/beskärningsverktyg", da: "Vis eller skjul forhåndsvisning og tegne-/beskæringsværktøjer", de: "Vorschau sowie Pfeil-, Rahmen- und Zuschneidewerkzeuge ein-/ausblenden", fr: "Afficher ou masquer l'aperçu et les outils d'annotation/recadrage", es: "Mostrar u ocultar la vista previa y herramientas de anotación/recorte", pt: "Mostrar ou ocultar pré-visualização e ferramentas de anotação/recorte", it: "Mostra o nascondi l'anteprima e gli strumenti di annotazione/ritaglio", pl: "Pokaż lub ukryj podgląd oraz narzędzia strzałki, ramki i przycinania", ja: "プレビューと矢印・枠・切り抜きツールを表示/非表示", zh: "显示或隐藏截图预览与标注/裁剪工具" },
@@ -327,17 +394,24 @@ Item {
     notifReadyTitle:   { en: "Answer ready", no: "Svar klart", sv: "Svar klart", da: "Svar klar", de: "Antwort bereit", fr: "Réponse prête", es: "Respuesta lista", pt: "Resposta pronta", it: "Risposta pronta", pl: "Odpowiedź gotowa", ja: "回答完了", zh: "回答就绪" },
     notifReadyBody:    { en: "Click to open Aeye and read the answer.", no: "Klikk for å åpne Aeye og lese svaret.", sv: "Klicka för att öppna Aeye och läsa svaret.", da: "Klik for at åbne Aeye og læse svaret.", de: "Klicken, um Aeye zu öffnen und die Antwort zu lesen.", fr: "Cliquez pour ouvrir Aeye et lire la réponse.", es: "Haz clic para abrir Aeye y leer la respuesta.", pt: "Clique para abrir o Aeye e ler a resposta.", it: "Clicca per aprire Aeye e leggere la risposta.", pl: "Kliknij, aby otworzyć Aeye i przeczytać odpowiedź.", ja: "クリックして Aeye を開き回答を表示します。", zh: "点击打开 Aeye 查看回答。" },
     notifOpenBtn:      { en: "View Answer", no: "Vis svar", sv: "Visa svar", da: "Vis svar", de: "Antwort ansehen", fr: "Voir la réponse", es: "Ver respuesta", pt: "Ver resposta", it: "Mostra risposta", pl: "Zobacz odpowiedź", ja: "回答を表示", zh: "查看回答" },
-    recCode:           { en: "Code / error detected", no: "Kode / feilmelding oppdaget", sv: "Kod / fel upptäckt", da: "Kode / fejl fundet", de: "Code / Fehler erkannt", fr: "Code / erreur détecté", es: "Código / error detectado", pt: "Código / erro detectado", it: "Codice / errore rilevato", pl: "Wykryto kod / błąd", ja: "コード・エラーを検出", zh: "检测到代码/报错" },
     tipFullscreen:     { en: "Toggle fullscreen mode (Esc to exit)", no: "Fullskjermmodus på/av (Esc for å gå ut)", sv: "Växla helskärmsläge", da: "Skift fuldskærm", de: "Vollbild umschalten", fr: "Basculer plein écran", es: "Pantalla completa", pt: "Tela cheia", it: "Schermo intero", pl: "Pełny ekran", ja: "全画面表示の切替", zh: "切换全屏模式" },
     tipZoomIn:         { en: "Zoom in screenshot (Ctrl+Scroll)", no: "Zoom inn på skjermbildet (Ctrl+Scroll)", sv: "Zooma in", da: "Zoom ind", de: "Vergrößern", fr: "Zoomer", es: "Acercar", pt: "Aproximar", it: "Ingrandisci", pl: "Powiększ", ja: "拡大", zh: "放大" },
     tipZoomOut:        { en: "Zoom out screenshot (Ctrl+Scroll)", no: "Zoom ut på skjermbildet (Ctrl+Scroll)", sv: "Zooma ut", da: "Zoom ud", de: "Verkleinern", fr: "Dézoomer", es: "Alejar", pt: "Afastar", it: "Rimpicciolisci", pl: "Pomniejsz", ja: "縮小", zh: "缩小" },
     tipZoomReset:      { en: "Reset zoom to 100%", no: "Nullstill zoom til 100 %", sv: "Återställ zoom", da: "Nulstil zoom", de: "Zoom zurücksetzen", fr: "Réinitialiser le zoom", es: "Restablecer zoom", pt: "Redefinir zoom", it: "Ripristina zoom", pl: "Resetuj powiększenie", ja: "ズームを100%に戻す", zh: "重置缩放为 100%" },
     openMainHud:       { en: "Open Main HUD", no: "Åpne hovedvindu", sv: "Öppna huvudfönster", da: "Åbn hovedvindue", de: "Haupt-HUD öffnen", fr: "Ouvrir le HUD", es: "Abrir HUD principal", pt: "Abrir HUD principal", it: "Apri HUD principale", pl: "Otwórz główne okno", ja: "メインHUDを開く", zh: "打开主窗口" },
-    recGrammar:        { en: "Writing / grammar detected", no: "Tekst / grammatikk oppdaget", sv: "Text / grammatik upptäckt", da: "Tekst / grammatik fundet", de: "Text / Grammatik erkannt", fr: "Texte / grammaire détecté", es: "Texto / gramática detectado", pt: "Texto / gramática detectado", it: "Testo / grammatica rilevato", pl: "Wykryto tekst / gramatykę", ja: "文章・文法を検出", zh: "检测到文本/语法" },
-    recRealtime:       { en: "Live / current info detected", no: "Sanntids- / fersk info oppdaget", sv: "Aktuell info upptäckt", da: "Aktuel info fundet", de: "Aktuelle Info erkannt", fr: "Info récente détectée", es: "Info actual detectada", pt: "Info recente detectada", it: "Info recente rilevata", pl: "Wykryto bieżące dane", ja: "最新・リアルタイム情報を検出", zh: "检测到实时/最新信息" },
-    recDeep:           { en: "Complex chart / diagram detected", no: "Kompleks graf / diagram oppdaget", sv: "Komplext diagram upptäckt", da: "Komplekst diagram fundet", de: "Komplexes Diagramm erkannt", fr: "Graphique complexe détecté", es: "Gráfico complejo detectado", pt: "Gráfico complexo detectado", it: "Grafico complesso rilevato", pl: "Wykryto złożony wykres", ja: "複雑な図表を検出", zh: "检测到复杂图表" },
-    recSwitchTo:       { en: "Switch to", no: "Bytt til", sv: "Byt till", da: "Skift til", de: "Wechseln zu", fr: "Passer à", es: "Cambiar a", pt: "Trocar para", it: "Passa a", pl: "Przełącz na", ja: "切替:", zh: "切换到" },
-    tipRecModel:       { en: "Auto-analyze noticed a better active AI model for this screenshot — click to switch before asking your follow-up", no: "Auto-analyser merket at en annen aktiv AI-modell er sterkere på denne typen skjermbilde — klikk for å bytte før neste spørsmål", sv: "Auto-analys hittade en bättre aktiv AI-modell för denna skärmbild — klicka för att byta", da: "Auto-analyse fandt en bedre aktiv AI-model til dette billede — klik for at skifte", de: "Auto-Analyse empfiehlt ein besseres aktives KI-Modell für diesen Screenshot — zum Wechseln klicken", fr: "L'analyse auto recommande un meilleur modèle IA actif pour cette capture — cliquez pour changer", es: "Auto-análisis recomienda un mejor modelo IA activo para esta captura — haz clic para cambiar", pt: "A auto-análise recomenda um modelo de IA ativo melhor para esta captura — clique para trocar", it: "L'auto-analisi consiglia un modello IA attivo migliore per questo screenshot — clicca per cambiare", pl: "Auto-analiza sugeruje lepszy aktywny model AI dla tego zrzutu — kliknij, aby przełączyć", ja: "この画面により適した有効モデルが見つかりました — クリックして切り替えます", zh: "自动分析发现更适合当前截图的已启用模型 — 点击切换" },
+    shotsTitle:        { en: "Aeye Screenshots", no: "Aeye-skjermbilder", sv: "Aeye-skärmbilder", da: "Aeye-skærmbilleder", de: "Aeye-Screenshots", fr: "Captures Aeye", es: "Capturas de Aeye", pt: "Capturas do Aeye", it: "Screenshot Aeye", pl: "Zrzuty Aeye", ja: "Aeye スクリーンショット", zh: "Aeye 截图文件夹" },
+    shotsEmpty:        { en: "No Aeye screenshots saved yet", no: "Ingen Aeye-skjermbilder lagret ennå", sv: "Inga Aeye-skärmbilder sparade ännu", da: "Ingen Aeye-skærmbilleder gemt endnu", de: "Noch keine Aeye-Screenshots gespeichert", fr: "Aucune capture Aeye enregistrée", es: "Aún no hay capturas de Aeye", pt: "Nenhuma captura do Aeye ainda", it: "Nessuno screenshot Aeye salvato", pl: "Brak zapisanych zrzutów Aeye", ja: "保存されたAeyeスクリーンショットはありません", zh: "暂无已保存的 Aeye 截图" },
+    openFolder:        { en: "Open folder", no: "Åpne mappe", sv: "Öppna mapp", da: "Åbn mappe", de: "Ordner öffnen", fr: "Ouvrir dossier", es: "Abrir carpeta", pt: "Abrir pasta", it: "Apri cartella", pl: "Otwórz folder", ja: "フォルダを開く", zh: "打开文件夹" },
+    tipShotsFolder:    { en: "Browse previous Aeye screenshots · Right-click to open folder", no: "Bla i tidligere Aeye-skjermbilder · Høyreklikk for å åpne mappen", sv: "Bläddra i tidigare Aeye-skärmbilder · Högerklicka för att öppna mappen", da: "Gennemse tidligere Aeye-skærmbilleder · Højreklik for at åbne mappen", de: "Frühere Aeye-Screenshots durchsuchen · Rechtsklick öffnet Ordner", fr: "Parcourir les captures Aeye · Clic droit pour ouvrir le dossier", es: "Ver capturas previas de Aeye · Clic derecho para abrir la carpeta", pt: "Ver capturas anteriores do Aeye · Botão direito abre a pasta", it: "Sfoglia gli screenshot Aeye · Tasto destro per aprire la cartella", pl: "Przeglądaj poprzednie zrzuty Aeye · PPM otwiera folder", ja: "過去のAeyeスクリーンショットを表示 · 右クリックでフォルダを開く", zh: "浏览历史 Aeye 截图 · 右键打开文件夹" },
+    noVisibleModels:   { en: "No active models — restore a provider below", no: "Ingen aktive modeller — gjenopprett en tilbyder under", sv: "Inga aktiva modeller — återställ en leverantör nedan", da: "Ingen aktive modeller — gendan en udbyder nedenfor", de: "Keine aktiven Modelle — Anbieter unten wiederherstellen", fr: "Aucun modèle actif — restaurez un fournisseur ci-dessous", es: "Sin modelos activos — restaura un proveedor abajo", pt: "Nenhum modelo ativo — restaure um provedor abaixo", it: "Nessun modello attivo — ripristina un provider sotto", pl: "Brak aktywnych modeli — przywróć dostawcę poniżej", ja: "有効なモデルがありません — 下からプロバイダーを復元", zh: "暂无可用模型 — 请在下方恢复服务商" },
+    stickyTitle:       { en: "Sticky & Saved Prompts", no: "Sticky & lagrede prompts", sv: "Sticky & sparade prompts", da: "Sticky & gemte prompts", de: "Sticky & gespeicherte Prompts", fr: "Prompts épinglés & persistants", es: "Prompts fijos y guardados", pt: "Prompts fixos e salvos", it: "Prompt fissi e salvati", pl: "Przypięte i zapisane prompty", ja: "スティッキー・保存済みプロンプト", zh: "常驻与收藏提示词" },
+    stickyOn:          { en: "Sticky", no: "Sticky", sv: "Sticky", da: "Sticky", de: "Sticky", fr: "Persistant", es: "Fijo", pt: "Fixo", it: "Fisso", pl: "Przypięty", ja: "常駐", zh: "常驻" },
+    tipStickyBtn:      { en: "Manage sticky & saved prompts (sticks across screenshots)", no: "Administrer sticky & lagrede prompts (gjelder automatisk på nye skjermbilder)", sv: "Hantera sticky & sparade prompts", da: "Administrer sticky & gemte prompts", de: "Sticky- & gespeicherte Prompts verwalten", fr: "Gérer les prompts persistants et enregistrés", es: "Gestionar prompts fijos y guardados", pt: "Gerenciar prompts fixos e salvos", it: "Gestisci prompt fissi e salvati", pl: "Zarządzaj przypiętymi promptami", ja: "スティッキー・保存済みプロンプトを管理", zh: "管理常驻与收藏提示词" },
+    tipStickyPill:     { en: "Active sticky prompt (auto-applied on send/capture) · Click × to clear", no: "Aktiv sticky prompt (brukes automatisk ved sending/skjermbilde) · Klikk × for å fjerne", sv: "Aktiv sticky prompt · Klicka × för att rensa", da: "Aktiv sticky prompt · Klik × for at rydde", de: "Aktiver Sticky-Prompt · × zum Entfernen", fr: "Prompt persistant actif · × pour effacer", es: "Prompt fijo activo · × para quitar", pt: "Prompt fixo ativo · × para limpar", it: "Prompt fisso attivo · × per rimuovere", pl: "Aktywny przypięty prompt · × aby usunąć", ja: "有効なスティッキープロンプト · ×で解除", zh: "当前常驻提示词 · 点击 × 清除" },
+    tipGhostCycle:     { en: "Tab to fill · Enter to send · ↑↓ or click to switch suggestion", no: "Tab for å fylle inn · Enter for å sende · ↑↓ eller klikk for neste forslag", sv: "Tab för att fylla i · Enter för att skicka · ↑↓ eller klicka för nästa", da: "Tab for at udfylde · Enter for at sende · ↑↓ eller klik for næste", de: "Tab übernimmt · Enter sendet · ↑↓ oder Klick wechselt Vorschlag", fr: "Tab pour remplir · Entrée pour envoyer · ↑↓ ou clic pour changer", es: "Tab para rellenar · Enter para enviar · ↑↓ o clic para cambiar", pt: "Tab preenche · Enter envia · ↑↓ ou clique para trocar", it: "Tab compila · Invio invia · ↑↓ o clic per cambiare", pl: "Tab uzupełnia · Enter wysyła · ↑↓ lub klik zmienia podpowiedź", ja: "Tabで入力 · Enterで送信 · ↑↓またはクリックで候補切替", zh: "Tab 填充 · Enter 发送 · ↑↓ 或点击切换建议" },
+    hideProvider:      { en: "Remove provider", no: "Fjern tilbyder", sv: "Ta bort leverantör", da: "Fjern udbyder", de: "Anbieter entfernen", fr: "Retirer fournisseur", es: "Quitar proveedor", pt: "Remover provedor", it: "Rimuovi provider", pl: "Usuń dostawcę", ja: "プロバイダーを削除", zh: "移除服务商" },
+    restoreProviders:  { en: "Removed:", no: "Fjernet:", sv: "Borttagna:", da: "Fjernet:", de: "Entfernt:", fr: "Retirés :", es: "Quitados:", pt: "Removidos:", it: "Rimossi:", pl: "Usunięte:", ja: "削除済み:", zh: "已移除:" },
+    tipClickMsgActions:{ en: "Click message to show/hide Select, Save & Copy", no: "Klikk på meldingen for å vise/skjule Velg, Lagre og Kopier", sv: "Klicka på meddelandet för Välj, Spara och Kopiera", da: "Klik på beskeden for Vælg, Gem og Kopiér", de: "Nachricht anklicken für Wählen, Speichern & Kopieren", fr: "Cliquez sur le message pour Sélectionner, Enregistrer et Copier", es: "Haz clic en el mensaje para Seleccionar, Guardar y Copiar", pt: "Clique na mensagem para Selecionar, Salvar e Copiar", it: "Clicca sul messaggio per Seleziona, Salva e Copia", pl: "Kliknij wiadomość, aby pokazać Wybierz, Zapisz i Kopiuj", ja: "メッセージをクリックして選択・保存・コピーを表示", zh: "点击消息显示/隐藏选择、保存与复制" },
     tipDragHud:        { en: "Drag header to move HUD anywhere · Double-click to snap back · Click outside to interact with other apps", no: "Dra i topplinjen for å flytte HUD-en fritt · Dobbelklikk for å nullstille · Klikk utenfor for å jobbe i andre vinduer", sv: "Dra i rubriken för att flytta · Dubbelklicka för att återställa · Klicka utanför för andra appar", da: "Træk i toppen for at flytte · Dobbeltklik for at nulstille · Klik udenfor for andre vinduer", de: "Leiste ziehen zum Verschieben · Doppelklick zum Zurücksetzen · Außerhalb klicken für andere Apps", fr: "Glissez l'en-tête pour déplacer · Double-clic pour réinitialiser · Cliquez hors du HUD pour vos apps", es: "Arrastra la barra para mover · Doble clic para restablecer · Haz clic fuera para usar otras apps", pt: "Arraste o topo para mover · Duplo clique para resetar · Clique fora para usar outros apps", it: "Trascina l'intestazione per spostare · Doppio clic per ripristinare · Clicca fuori per altre app", pl: "Przeciągnij nagłówek, aby przesunąć · Podwójny klik resetuje · Kliknij obok, aby używać innych okien", ja: "ヘッダーをドラッグで移動・ダブルクリックで位置リセット・外側クリックで他アプリを操作可能", zh: "拖动顶部移动窗口 · 双击复位 · 点击窗口外可直接操作其他应用" },
     tipCyclePlacement: { en: "Switch HUD layout: Bottom · Top · Corner · Hyprland Tiled Right · Hyprland Tiled Left", no: "Bytt HUD-plassering: Bunn · Topp · Hjørne · Hyprland Tiled Høyre · Hyprland Tiled Venstre", sv: "Växla layout: Botten · Topp · Hörn · Hyprland Tiled Höger · Vänster", da: "Skift placering: Bund · Top · Hjørne · Hyprland Tiled Højre · Venstre", de: "HUD-Layout wechseln: Unten · Oben · Ecke · Hyprland Tiled Rechts · Links", fr: "Changer la disposition : Bas · Haut · Coin · Hyprland Tiled Droite · Gauche", es: "Cambiar ubicación: Abajo · Arriba · Esquina · Hyprland Tiled Derecha · Izquierda", pt: "Trocar posição: Base · Topo · Canto · Hyprland Tiled Direita · Esquerda", it: "Cambia posizione: Basso · Alto · Angolo · Hyprland Tiled Destra · Sinistra", pl: "Zmień układ: Dół · Góra · Róg · Hyprland Tiled Prawy · Lewy", ja: "配置を切替：下・上・右下・Hyprlandタイル右・左", zh: "切换窗口位置：底部 · 顶部 · 右下角 · Hyprland 平铺右侧 · 左侧" },
     posBottomName:     { en: "Bottom", no: "Bunn", sv: "Botten", da: "Bund", de: "Unten", fr: "Bas", es: "Abajo", pt: "Base", it: "Basso", pl: "Dół", ja: "下", zh: "底部" },
@@ -369,7 +443,12 @@ Item {
     undoMark:          { en: "Undo", no: "Angre", sv: "Ångra", da: "Fortryd", de: "Rückgängig", fr: "Annuler", es: "Deshacer", pt: "Desfazer", it: "Annulla", pl: "Cofnij", ja: "元に戻す", zh: "撤销" },
     tipUndoMark:       { en: "Undo the last drawn arrow or box", no: "Angre siste tegnede pil eller boks", sv: "Ångra senast ritade pil eller ruta", da: "Fortryd senest tegnede pil eller boks", de: "Letzten Pfeil oder Rahmen rückgängig machen", fr: "Annuler la dernière flèche ou boîte", es: "Deshacer la última flecha o recuadro", pt: "Desfazer a última seta ou caixa", it: "Annulla l'ultima freccia o riquadro", pl: "Cofnij ostatnią strzałkę lub ramkę", ja: "最後に描いた矢印または枠を取り消す", zh: "撤销最后绘制的箭头或方框" },
     panTool:           { en: "Pan", no: "Panorer", sv: "Panorera", da: "Panorer", de: "Schwenken", fr: "Déplacer", es: "Mover", pt: "Mover", it: "Sposta", pl: "Przesuń", ja: "移動", zh: "平移" },
-    tipPanTool:        { en: "Drag to pan the zoomed screenshot (or right-click drag anytime)", no: "Dra for å panorere i zoomet bilde (eller høyreklikk-dra når som helst)", sv: "Dra för att panorera i zoomad bild (eller högerklick-dra)", da: "Træk for at panorere i zoomet billede (eller højreklik-træk)", de: "Ziehen zum Schwenken im gezoomten Bild (oder Rechtsklick-Ziehen)", fr: "Faire glisser pour déplacer l'image zoomée (ou clic droit-glisser)", es: "Arrastrar para mover la imagen con zoom (o clic derecho-arrastrar)", pt: "Arrastar para mover a imagem ampliada (ou botão direito-arrastar)", it: "Trascina per spostare l'immagine ingrandita (o tasto destro-trascina)", pl: "Przeciągnij, aby przesunąć powiększony obraz (lub PPM-przeciągnij)", ja: "ドラッグして拡大画像を移動（または右ドラッグ）", zh: "拖动以平移放大后的截图（或随时右键拖动）" }
+    tipPanTool:        { en: "Drag to pan the zoomed screenshot (or right-click drag anytime)", no: "Dra for å panorere i zoomet bilde (eller høyreklikk-dra når som helst)", sv: "Dra för att panorera i zoomad bild (eller högerklick-dra)", da: "Træk for at panorere i zoomet billede (eller højreklik-træk)", de: "Ziehen zum Schwenken im gezoomten Bild (oder Rechtsklick-Ziehen)", fr: "Faire glisser pour déplacer l'image zoomée (ou clic droit-glisser)", es: "Arrastrar para mover la imagen con zoom (o clic derecho-arrastrar)", pt: "Arrastar para mover a imagem ampliada (ou botão direito-arrastar)", it: "Trascina per spostare l'immagine ingrandita (o tasto destro-trascina)", pl: "Przeciągnij, aby przesunąć powiększony obraz (lub PPM-przeciągnij)", ja: "ドラッグして拡大画像を移動（または右ドラッグ）", zh: "拖动以平移放大后的截图（或随时右键拖动）" },
+    hintBetterCode:    { en: "is better for code", no: "er bedre på kode", sv: "är bättre på kod", da: "er bedre til kode", de: "ist besser für Code", fr: "est meilleur pour le code", es: "es mejor para código", pt: "é melhor para código", it: "è migliore per il codice", pl: "jest lepszy do kodu", ja: "はコードに最適です", zh: "更擅长代码" },
+    hintBetterDeep:    { en: "is stronger for deep analysis", no: "er sterkere på dybdeanalyse", sv: "är starkare på djupanalys", da: "er stærkere til dybdeanalyse", de: "ist stärker für Tiefenanalyse", fr: "est plus fort en analyse approfondie", es: "es más fuerte en análisis profundo", pt: "é mais forte em análise profunda", it: "è più forte nell'analisi approfondita", pl: "jest lepszy do głębokiej analizy", ja: "は深い分析に最適です", zh: "更擅长深度分析" },
+    hintBetterRealtime:{ en: "is better for live info", no: "er bedre på sanntidsinfo", sv: "är bättre på realtidsinfo", da: "er bedre til realtidsinfo", de: "ist besser für aktuelle Infos", fr: "est meilleur pour l'info en direct", es: "es mejor para datos en tiempo real", pt: "é melhor para tempo real", it: "è migliore per dati in tempo reale", pl: "jest lepszy do danych na żywo", ja: "は最新情報に最適です", zh: "更擅长实时信息" },
+    hintBetterGeneral: { en: "may give a stronger reply", no: "kan gi et sterkere svar", sv: "kan ge ett starkare svar", da: "kan give et stærkere svar", de: "kann eine stärkere Antwort geben", fr: "peut donner une meilleure réponse", es: "puede dar una mejor respuesta", pt: "pode dar uma resposta melhor", it: "può dare una risposta migliore", pl: "może dać lepszą odpowiedź", ja: "の方が精度が高い場合があります", zh: "可能效果更好" },
+    hintSwitch:        { en: "Switch", no: "Bytt", sv: "Byt", da: "Skift", de: "Wechseln", fr: "Changer", es: "Cambiar", pt: "Trocar", it: "Cambia", pl: "Zmień", ja: "切替", zh: "切换" }
   })
 
   function t(key) {
@@ -549,14 +628,111 @@ Item {
     return false
   }
 
+  function isProviderHidden(vendorKey) {
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk.length === 0 || !Array.isArray(hiddenProviders)) return false
+    for (var i = 0; i < hiddenProviders.length; i++) {
+      if (String(hiddenProviders[i] || "").toLowerCase() === vk) return true
+    }
+    return false
+  }
+
+  function providerDisplayLabel(vendorKey) {
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk === "gemini") return "Gemini"
+    if (vk === "anthropic") return "Claude"
+    if (vk === "xai") return "Grok"
+    if (vk === "openai") return "OpenAI"
+    if (vk === "qwen") return "Qwen"
+    if (vk === "local") return "Local"
+    if (vk === "opencode") return "OpenCode"
+    var st = providerStatusFor(vk)
+    return st && st.label ? String(st.label) : vk
+  }
+
+  function ensureActiveModelReady() {
+    var cur = modelChoices[modelIndex()]
+    if (cur && !isModelReady(cur)) {
+      var active = activeModelIndices()
+      if (active.length > 0) {
+        var fallback = modelChoices[active[0]]
+        provider = fallback.provider
+        model = fallback.id
+      }
+    }
+    if (isProviderHidden(modelPickerNewVendor)) {
+      for (var i = 0; i < visibleProviderTabs.length; i++) {
+        if (visibleProviderTabs[i].id !== "all") {
+          modelPickerNewVendor = visibleProviderTabs[i].id
+          break
+        }
+      }
+    }
+    if (hintCategory !== "") updateSpecialistHint(hintCategory)
+  }
+
+  function setProviderHidden(vendorKey, hidden) {
+    var vk = String(vendorKey || "").toLowerCase()
+    if (vk.length === 0) return
+    var next = []
+    for (var i = 0; i < hiddenProviders.length; i++) {
+      var v = String(hiddenProviders[i] || "").toLowerCase()
+      if (v.length > 0 && v !== vk && next.indexOf(v) < 0) next.push(v)
+    }
+    if (hidden === true) next.push(vk)
+    hiddenProviders = next
+    saveConfig("hiddenProviders", JSON.stringify(next), "json")
+    if (hidden === true && modelPickerVendorFilter === vk) {
+      modelPickerVendorFilter = "all"
+    }
+    if (hidden === true) {
+      var cur = modelChoices[modelIndex()]
+      if (cur && !isModelReady(cur)) {
+        var active = activeModelIndices()
+        if (active.length > 0) pickModelAt(active[0])
+      }
+      if (modelPickerNewVendor === vk) {
+        for (var t = 0; t < visibleProviderTabs.length; t++) {
+          if (visibleProviderTabs[t].id !== "all") {
+            modelPickerNewVendor = visibleProviderTabs[t].id
+            break
+          }
+        }
+      }
+    }
+    if (hintCategory !== "") updateSpecialistHint(hintCategory)
+  }
+
+  readonly property var visibleProviderTabs: {
+    var out = [{ id: "all", label: activeLang === "no" ? "Alle" : "All" }]
+    var seen = ({ "all": true })
+    if (Array.isArray(providerStatuses) && providerStatuses.length > 0) {
+      for (var i = 0; i < providerStatuses.length; i++) {
+        var st = providerStatuses[i]
+        if (!st || !st.vendor) continue
+        var vk = String(st.vendor).toLowerCase()
+        if (seen[vk] || isProviderHidden(vk)) continue
+        seen[vk] = true
+        out.push({ id: vk, label: providerDisplayLabel(vk) })
+      }
+      return out
+    }
+    var fallback = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
+    for (var f = 0; f < fallback.length; f++) {
+      if (!isProviderHidden(fallback[f])) out.push({ id: fallback[f], label: providerDisplayLabel(fallback[f]) })
+    }
+    return out
+  }
+
   function isModelReady(m) {
     if (!m) return false
     var id = String(m.id || "").toLowerCase()
     var vk = String(m.vendorKey || "").toLowerCase()
+    if (isProviderHidden(vk)) return false
     var st = providerStatusFor(vk)
     if (id.indexOf("gpt-oss-") === 0) {
       var gem = providerStatusFor("gemini")
-      return (gem !== null && gem.hasCli === true) || (st !== null && st.hasApi === true)
+      return (!isProviderHidden("gemini") && gem !== null && gem.hasCli === true) || (st !== null && st.hasApi === true)
     }
     if (!st) return false
     if (isModelApiOnly(id, vk)) return st.hasApi === true
@@ -727,15 +903,7 @@ Item {
       var arr = JSON.parse(String(raw || "[]"))
       if (Array.isArray(arr)) {
         providerStatuses = arr
-        var cur = modelChoices[modelIndex()]
-        if (cur && !isModelReady(cur)) {
-          var active = activeModelIndices()
-          if (active.length > 0) {
-            var fallback = modelChoices[active[0]]
-            provider = fallback.provider
-            model = fallback.id
-          }
-        }
+        ensureActiveModelReady()
       }
     } catch (e) {}
   }
@@ -812,6 +980,17 @@ Item {
       }
       customPrompts = clean
     }
+    if (obj.stickyPrompt !== undefined && obj.stickyPrompt !== null) {
+      stickyPrompt = String(obj.stickyPrompt).replace(/^\s+|\s+$/g, "")
+    }
+    if (Array.isArray(obj.hiddenProviders)) {
+      var cleanHid = []
+      for (var h = 0; h < obj.hiddenProviders.length; h++) {
+        var hv = String(obj.hiddenProviders[h] || "").replace(/^\s+|\s+$/g, "").toLowerCase()
+        if (hv.length > 0 && cleanHid.indexOf(hv) < 0) cleanHid.push(hv)
+      }
+      hiddenProviders = cleanHid
+    }
     if (Array.isArray(obj.customModels)) {
       var cleanMods = []
       for (var m = 0; m < obj.customModels.length; m++) {
@@ -833,6 +1012,7 @@ Item {
       }
       customModels = cleanMods
     }
+    ensureActiveModelReady()
   }
 
   property bool suppressConfigReload: false
@@ -864,7 +1044,7 @@ Item {
     minimalMode = on
     saveConfigPatch({ autosend: on, minimalMode: on })
     if (on && windowOpen && imagePath !== "" && answer === "" && note === "" && !busy && inflight === "") {
-      startRead()
+      startInitialAnalyze("")
     }
   }
 
@@ -970,11 +1150,41 @@ Item {
     }
     for (var p = 0; p < prefs.length; p++) {
       for (var i = 0; i < modelChoices.length; i++) {
-        if (modelChoices[i].id === prefs[p] && isModelReady(modelChoices[i]))
-          return modelChoices[i]
+        var mc = modelChoices[i]
+        if (mc.id === prefs[p] && !isProviderHidden(mc.vendorKey) && isModelReady(mc))
+          return mc
       }
     }
     return null
+  }
+
+  function updateSpecialistHint(cat) {
+    var cleanCat = String(cat || "").toLowerCase()
+    if (cleanCat !== "code" && cleanCat !== "grammar" && cleanCat !== "deep" && cleanCat !== "realtime") {
+      hintModelIdx = -1
+      hintCategory = ""
+      return
+    }
+    var best = bestSpecialistFor(cleanCat)
+    if (!best || best.id === model) {
+      hintModelIdx = -1
+      hintCategory = ""
+      return
+    }
+    var idx = -1
+    for (var i = 0; i < modelChoices.length; i++) {
+      if (modelChoices[i].id === best.id) { idx = i; break }
+    }
+    hintModelIdx = idx
+    hintCategory = idx >= 0 ? cleanCat : ""
+    hintDismissed = false
+  }
+
+  function specialistHintReason(cat) {
+    if (cat === "code" || cat === "grammar") return t("hintBetterCode")
+    if (cat === "deep") return t("hintBetterDeep")
+    if (cat === "realtime") return t("hintBetterRealtime")
+    return t("hintBetterGeneral")
   }
 
   function scrollToBottom() {
@@ -1083,6 +1293,9 @@ Item {
     currentSessionId = String(sess.id || "")
     imagePath = String(sess.imagePath || "")
     detectedCategory = String(sess.category || "")
+    hintModelIdx = -1
+    hintCategory = ""
+    hintDismissed = false
     if (sess.provider) provider = String(sess.provider)
     if (sess.model) model = String(sess.model)
     activeTurnModelLabel = String(sess.activeTurnModelLabel || (producerName + " " + modelLabel))
@@ -1117,9 +1330,11 @@ Item {
     selectedTurns = []
     copiedTurnIdx = -1
     copiedChatFeedback = false
-    recommendedModelIdx = -1
-    recommendedCategory = ""
+    revealedActionsTurn = -2
+    saveTargetText = ""
+    suggestionIdx = 0
     saveDrawerOpen = false
+    saveTargetTurn = -2
     saveStatus = ""
     saveStatusMsg = ""
     savePathText = ""
@@ -1215,6 +1430,88 @@ Item {
     }
     customPrompts = next
     saveConfig("customPrompts", JSON.stringify(next), "json")
+    if (stickyPrompt === phrase) setStickyPrompt("")
+  }
+
+  function setStickyPrompt(rawText) {
+    var txt = String(rawText || "").replace(/^\s+|\s+$/g, "")
+    stickyPrompt = txt
+    saveConfig("stickyPrompt", txt, "string")
+    if (txt.length > 0 && customPrompts.indexOf(txt) < 0) {
+      addCustomPromptText(txt)
+    }
+  }
+
+  function toggleStickyPrompt(phrase) {
+    var txt = String(phrase || "").replace(/^\s+|\s+$/g, "")
+    if (txt.length === 0) return
+    if (stickyPrompt === txt) setStickyPrompt("")
+    else setStickyPrompt(txt)
+  }
+
+  function cycleSuggestion(dir) {
+    if (inlineSuggestions.length <= 1) return
+    var d = dir < 0 ? -1 : 1
+    suggestionIdx = (suggestionIdx + d + inlineSuggestions.length) % inlineSuggestions.length
+  }
+
+  function acceptGhostSuggestion() {
+    var full = matchingGhostCompletion
+    if (full.length === 0) return false
+    draft = full
+    userTyped = true
+    Qt.callLater(function() {
+      draftInput.forceActiveFocus()
+      draftInput.cursorPosition = draftInput.text.length
+    })
+    return true
+  }
+
+  function toggleMessageActions(turnId) {
+    revealedActionsTurn = (revealedActionsTurn === turnId) ? -2 : turnId
+  }
+
+  function loadScreenshotsDir() {
+    if (screenshotsDirProc.running) return
+    screenshotsDirProc.command = [binPath(), "screenshots-dir"]
+    screenshotsDirProc.running = true
+  }
+
+  function applyScreenshotsDir(raw) {
+    var dir = String(raw || "").replace(/\r?\n$/, "").replace(/^\s+|\s+$/g, "")
+    if (dir.length === 0) return
+    var home = String(Quickshell.env("HOME") || "").replace(/\/+$/, "")
+    if (home !== "" && (dir === home || dir.indexOf(home + "/") === 0)) {
+      dir = "~" + dir.substring(home.length)
+    }
+    screenshotsDirDisplay = dir
+  }
+
+  function loadRecentScreenshots() {
+    loadScreenshotsDir()
+    if (screenshotsProc.running) return
+    loadingScreenshots = true
+    screenshotsProc.command = [binPath(), "list-screenshots", "24"]
+    screenshotsProc.running = true
+  }
+
+  function applyRecentScreenshots(raw) {
+    loadingScreenshots = false
+    try {
+      var arr = JSON.parse(String(raw || "[]"))
+      if (Array.isArray(arr)) recentScreenshots = arr
+    } catch (e) {}
+  }
+
+  function openScreenshotsDir() {
+    Quickshell.execDetached([binPath(), "open-screenshots-dir"])
+  }
+
+  function openPreviousScreenshot(path) {
+    var p = String(path || "").replace(/^\s+|\s+$/g, "")
+    if (p.length === 0) return
+    screenshotsDrawerOpen = false
+    compose(JSON.stringify({ path: p, forceOpen: true }))
   }
 
   function setCustomContext(rawText) {
@@ -1256,8 +1553,9 @@ Item {
     provider = choice.provider
     model = choice.id
     handoffFromLabel = ""
-    recommendedModelIdx = -1
-    recommendedCategory = ""
+    hintModelIdx = -1
+    hintCategory = ""
+    hintDismissed = false
     // Single atomic write prevents FileView from reloading half-updated provider/model pairs
     saveConfigPatch({ visionOverride: true, provider: choice.provider, model: choice.id })
     hint = ""
@@ -1275,11 +1573,46 @@ Item {
     focusField()
   }
 
+  function normalizeCopiedText(raw) {
+    return String(raw || "").replace(/[\u2028\u2029]/g, "\n")
+  }
+
+  function copyRawText(raw) {
+    var txt = normalizeCopiedText(raw)
+    if (txt.length === 0) return false
+    Quickshell.execDetached([binPath(), "copy", txt])
+    return true
+  }
+
+  function handleTextEditKey(event, editor, allowCut) {
+    if (!editor) return
+    var isCopy = event.matches(StandardKey.Copy)
+      || ((event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_C)
+    var isCut = allowCut === true && event.matches(StandardKey.Cut)
+    if (!isCopy && !isCut) return
+    var sel = ""
+    if (editor.selectionStart !== editor.selectionEnd) {
+      if (typeof editor.getText === "function") {
+        sel = normalizeCopiedText(editor.getText(editor.selectionStart, editor.selectionEnd))
+      } else {
+        sel = normalizeCopiedText(editor.selectedText)
+      }
+    } else if (editor.selectedText) {
+      sel = normalizeCopiedText(editor.selectedText)
+    }
+    if (sel.length === 0) return
+    copyRawText(sel)
+    if (isCut && typeof editor.remove === "function") {
+      var a = Math.min(editor.selectionStart, editor.selectionEnd)
+      var b = Math.max(editor.selectionStart, editor.selectionEnd)
+      editor.remove(a, b)
+      if (editor === draftInput) root.draft = editor.text
+    }
+    event.accepted = true
+  }
+
   function copyAnswer() {
-    if (!answer) return
-    if (copyProc.running) copyProc.running = false
-    copyProc.command = [binPath(), "copy", answer]
-    copyProc.running = true
+    if (!copyRawText(answer)) return
     copiedBlockIdx = -1
     copiedTurnIdx = -1
     copiedChatFeedback = false
@@ -1289,10 +1622,7 @@ Item {
 
   function copySingleTurn(rawText, turnIdx) {
     var txt = String(rawText || "").replace(/^\s+|\s+$/g, "")
-    if (!txt) return
-    if (copyProc.running) copyProc.running = false
-    copyProc.command = [binPath(), "copy", txt]
-    copyProc.running = true
+    if (!copyRawText(txt)) return
     copiedBlockIdx = -1
     copiedFeedback = false
     copiedChatFeedback = false
@@ -1335,9 +1665,7 @@ Item {
     }
     if (parts.length === 0) return
     var fullText = parts.join("\n\n---\n\n")
-    if (copyProc.running) copyProc.running = false
-    copyProc.command = [binPath(), "copy", fullText]
-    copyProc.running = true
+    if (!copyRawText(fullText)) return
     copiedBlockIdx = -1
     copiedTurnIdx = -1
     copiedFeedback = false
@@ -1347,10 +1675,7 @@ Item {
   }
 
   function copyCodeBlock(rawCode, idx) {
-    if (!rawCode) return
-    if (copyProc.running) copyProc.running = false
-    copyProc.command = [binPath(), "copy", String(rawCode)]
-    copyProc.running = true
+    if (!copyRawText(rawCode)) return
     copiedBlockIdx = idx
     copyResetTimer.restart()
   }
@@ -1365,13 +1690,29 @@ Item {
     return dir + "/aeye-" + stamp + suffix
   }
 
-  function openSaveDrawer() {
-    saveDrawerOpen = !saveDrawerOpen
-    if (saveDrawerOpen) {
+  function openSaveDrawer(customText, turnId) {
+    var target = (customText !== undefined && customText !== null && String(customText).length > 0) ? String(customText) : ""
+    var tid = (turnId !== undefined && turnId !== null) ? Number(turnId) : 999999
+    if (saveDrawerOpen && saveTargetTurn !== tid) {
+      saveTargetTurn = tid
+      saveTargetText = target
       saveStatus = ""
       saveStatusMsg = ""
       if (savePathText === "") savePathText = defaultSavePath(".txt")
       Qt.callLater(function() { savePathInput.forceActiveFocus() })
+      return
+    }
+    saveDrawerOpen = !saveDrawerOpen
+    if (saveDrawerOpen) {
+      saveTargetTurn = tid
+      saveTargetText = target
+      saveStatus = ""
+      saveStatusMsg = ""
+      if (savePathText === "") savePathText = defaultSavePath(".txt")
+      Qt.callLater(function() { savePathInput.forceActiveFocus() })
+    } else {
+      saveTargetTurn = -2
+      saveTargetText = ""
     }
   }
 
@@ -1407,7 +1748,8 @@ Item {
 
   function runExportFile() {
     var dest = String(savePathText || "").replace(/^\s+|\s+$/g, "")
-    if (dest.length === 0 || !answer) return
+    var exportBody = saveTargetText !== "" ? saveTargetText : answer
+    if (dest.length === 0 || !exportBody) return
     var slash = dest.lastIndexOf("/")
     if (slash > 0) {
       var dir = dest.substring(0, slash)
@@ -1419,8 +1761,8 @@ Item {
     var payload = JSON.stringify({
       model: activeTurnModelLabel !== "" ? activeTurnModelLabel : (producerName + " " + modelLabel),
       prompt: lastPromptSent || "",
-      reasoning: showReason ? (reasoning || "") : "",
-      answer: answer,
+      reasoning: showReason && saveTargetText === "" ? (reasoning || "") : "",
+      answer: exportBody,
       sysdebug: systemDebug
     })
     saveStatus = ""
@@ -1702,12 +2044,13 @@ Item {
     })
     chatHistory = nextHist
     imagePath = newPath
+    lastComposedPath = newPath
+    lastComposedMs = Date.now()
     handoffFromLabel = ""
     note = ""
     reasoning = ""
     liveThink = ""
-    recommendedModelIdx = -1
-    recommendedCategory = ""
+    revealedActionsTurn = -2
     marks = []
     cropNorm = null
     imageZoom = 1.0
@@ -1925,6 +2268,20 @@ Item {
       finishEdit(true)
       return
     }
+    if (saveDrawerOpen) {
+      saveDrawerOpen = false
+      saveTargetTurn = -2
+      saveTargetText = ""
+      return
+    }
+    if (screenshotsDrawerOpen) {
+      screenshotsDrawerOpen = false
+      return
+    }
+    if (promptsDrawerOpen) {
+      promptsDrawerOpen = false
+      return
+    }
     if (historyDrawerOpen) {
       historyDrawerOpen = false
       return
@@ -1950,6 +2307,7 @@ Item {
     silentRun = false
     backgroundRun = false
     hasUnreadAnswer = false
+    Quickshell.execDetached([binPath(), "hypr-close-guard"])
     focusPrimeTimer.restart()
     Qt.callLater(root.focusField)
   }
@@ -2001,6 +2359,7 @@ Item {
     if (file.length === 0 || !/\.(png|jpe?g|webp)$/i.test(file)) return
     if (capturingInChat || file === lastInChatShotPath) return
     if (editing) return
+    if (file === lastComposedPath && (Date.now() - lastComposedMs) < 3000) return
     if (windowOpen && file === imagePath) {
       if (file === lastEditedWatchPath && (Date.now() - lastEditedWatchMs) < 2000) return
       refreshShot(file)
@@ -2085,7 +2444,7 @@ Item {
       errorText = ""
       note = ""
       userTyped = false
-      launch("read", "", "", img)
+      startInitialAnalyze(img)
     } else {
       launch("explain", "", "", img)
     }
@@ -2106,6 +2465,7 @@ Item {
     if (!userPickedModel && obj.provider && obj.model) {
       provider = String(obj.provider)
       model = String(obj.model)
+      ensureActiveModelReady()
     }
   }
 
@@ -2136,8 +2496,8 @@ Item {
       ? "Review the diagnosis and screenshot above, inspect the relevant system state, and ask before applying any system changes."
       : "Read the image and continue from where the answer left off.")
     var text = lines.join("\n")
-    termProc.command = [binPath(), "terminal", text]
-    termProc.running = true
+    Quickshell.execDetached([binPath(), "terminal", text])
+    closeWindow()
   }
 
   function launch(mode, follow, prior, imageOverride) {
@@ -2155,6 +2515,7 @@ Item {
     liveThink = ""
     reasoning = ""
     saveDrawerOpen = false
+    saveTargetTurn = -2
     saveStatus = ""
     saveStatusMsg = ""
     savePathText = ""
@@ -2208,21 +2569,43 @@ Item {
     askProc.running = true
   }
 
-  function startRead() {
+  function startRead(imageOverride) {
     if (cropProc.running || cropNorm !== null) return
-    launch("read", "", "")
+    launch("read", "", "", imageOverride || "")
     busy = false
+  }
+
+  function startInitialAnalyze(imageOverride) {
+    if (cropProc.running || cropNorm !== null) return
+    var sticky = String(stickyPrompt || "").replace(/^\s+|\s+$/g, "")
+    if (sticky.length > 0) {
+      launch("user", sticky, "", imageOverride || "")
+    } else {
+      startRead(imageOverride || "")
+    }
   }
 
   function sendDraft() {
     var question = String(draft || "").replace(/^\s+|\s+$/g, "")
+    var sticky = String(stickyPrompt || "").replace(/^\s+|\s+$/g, "")
     var wasEditedShot = pendingEditedShot
-    if (question.length === 0 && (pendingNewShot || wasEditedShot || marks.length > 0 || cropNorm !== null)) {
-      if (wasEditedShot || (marks.length > 0 && (answer !== "" || chatHistory.length > 0))) {
-        question = lastPromptSent !== "" ? lastPromptSent : t("editedShotPrompt")
-      } else {
-        question = t("newShotPrompt")
+    if (question.length === 0) {
+      if (aiPrompts.length > 0 && activeGhostSuggestion.length > 0) {
+        question = activeGhostSuggestion
+      } else if (sticky.length > 0) {
+        question = sticky
+      } else if (pendingNewShot || wasEditedShot || marks.length > 0 || cropNorm !== null) {
+        if (wasEditedShot || (marks.length > 0 && (answer !== "" || chatHistory.length > 0))) {
+          question = lastPromptSent !== "" ? lastPromptSent : t("editedShotPrompt")
+        } else {
+          question = t("newShotPrompt")
+        }
+      } else if (activeGhostSuggestion.length > 0) {
+        question = activeGhostSuggestion
       }
+    }
+    if (question.length > 0 && sticky.length > 0 && question.toLowerCase() !== sticky.toLowerCase() && question.toLowerCase().indexOf(sticky.toLowerCase()) !== 0) {
+      question = sticky + "\n" + question
     }
     if (question.length === 0 || !imagePath) return
     // If a crop is currently running, queue send until the cropped file is ready
@@ -2292,8 +2675,6 @@ Item {
         model = spec.id
         var nextModelLabel = producerName + " " + modelLabel
         handoffFromLabel = prevModelLabel !== nextModelLabel ? prevModelLabel : ""
-        recommendedModelIdx = -1
-        recommendedCategory = ""
       } else {
         handoffFromLabel = ""
       }
@@ -2432,35 +2813,6 @@ Item {
     }
   }
 
-  function computeRecommendedModel(cat) {
-    var targetId = ""
-    if (cat === "code" || cat === "grammar") targetId = "claude-sonnet-5-5-medium"
-    else if (cat === "realtime") targetId = "grok-4.7"
-    else if (cat === "deep") targetId = "gemini-4-argon-high"
-    if (targetId === "" || targetId === model) {
-      recommendedModelIdx = -1
-      recommendedCategory = ""
-      return
-    }
-    for (var i = 0; i < modelChoices.length; i++) {
-      if (modelChoices[i].id === targetId && isModelReady(modelChoices[i])) {
-        recommendedModelIdx = i
-        recommendedCategory = cat
-        return
-      }
-    }
-    recommendedModelIdx = -1
-    recommendedCategory = ""
-  }
-
-  function recommendedCategoryLabel() {
-    if (recommendedCategory === "code") return t("recCode")
-    if (recommendedCategory === "grammar") return t("recGrammar")
-    if (recommendedCategory === "realtime") return t("recRealtime")
-    if (recommendedCategory === "deep") return t("recDeep")
-    return ""
-  }
-
   function parseReadSuggestions(rawText) {
     var lines = String(rawText || "").split("\n")
     var cleanLines = []
@@ -2480,12 +2832,13 @@ Item {
         cleanLines.push(lines[i])
       }
     }
-    if (extracted.length > 0 || answerMode === "read") aiPrompts = extracted
-    if (detectedCat !== "") detectedCategory = detectedCat
-    if (!autoDelegate && detectedCat !== "") computeRecommendedModel(detectedCat)
-    else if (autoDelegate) {
-      recommendedModelIdx = -1
-      recommendedCategory = ""
+    if (extracted.length > 0 || answerMode === "read") {
+      aiPrompts = extracted
+      suggestionIdx = 0
+    }
+    if (detectedCat !== "") {
+      detectedCategory = detectedCat
+      updateSpecialistHint(detectedCat)
     }
     return cleanLines.join("\n").replace(/^\s+|\s+$/g, "")
   }
@@ -2511,9 +2864,7 @@ Item {
         }
       }
       if (minimalMode && note !== "") {
-        if (copyProc.running) copyProc.running = false
-        copyProc.command = [binPath(), "copy", note]
-        copyProc.running = true
+        copyRawText(note)
         // Smoothly expand compact window if initial answer is long or contains code
         if (note.length > 520 || note.indexOf("```") >= 0 || note.split("\n").length > 8) {
           compactChatMode = false
@@ -2601,6 +2952,10 @@ Item {
         if (payload.forceOpen === true) forceWindow = true
       } catch (e) {}
     }
+    if (given.length > 0 && given === lastComposedPath && (Date.now() - lastComposedMs) < 1500 && imagePath === given) {
+      if (forceWindow || !windowOpen) showWindow()
+      return
+    }
     if (imagePath !== "" && (answer !== "" || chatHistory.length > 0)) {
       saveCurrentSession()
     }
@@ -2610,6 +2965,8 @@ Item {
     cancelInflightEdit()
     currentSessionId = String((new Date()).getTime())
     imagePath = given
+    lastComposedPath = given
+    lastComposedMs = Date.now()
     draft = ""
     answer = ""
     note = ""
@@ -2623,6 +2980,7 @@ Item {
     editUpdatedPath = ""
     pendingEditedShot = false
     saveDrawerOpen = false
+    saveTargetTurn = -2
     saveStatus = ""
     saveStatusMsg = ""
     savePathText = ""
@@ -2635,13 +2993,19 @@ Item {
     customPreviewHeight = -1
     modelPickerOpen = false
     historyDrawerOpen = false
+    screenshotsDrawerOpen = false
+    promptsDrawerOpen = false
     chatHistory = []
     detectedCategory = ""
+    hintModelIdx = -1
+    hintCategory = ""
+    hintDismissed = false
     handoffFromLabel = ""
     activeTurnModelLabel = producerName + " " + modelLabel
     aiPrompts = []
-    recommendedModelIdx = -1
-    recommendedCategory = ""
+    suggestionIdx = 0
+    revealedActionsTurn = -2
+    saveTargetText = ""
     stealthPopupOpen = false
     silentRun = false
     pendingNewShot = false
@@ -2655,13 +3019,13 @@ Item {
       compactChatMode = true
       previewOpen = false
       showWindow()
-      startRead()
+      startInitialAnalyze("")
     } else {
       compactChatMode = false
       if (given.length > 0) previewOpen = true
       showWindow()
       if (imagePath.length > 0 && autosend) {
-        startRead()
+        startInitialAnalyze("")
       }
     }
   }
@@ -2677,7 +3041,13 @@ Item {
     }
   }
 
-  function close() { closeWindow() }
+  function close() {
+    if (editing) {
+      finishEdit(true)
+      return
+    }
+    closeWindow()
+  }
 
   function ask(arg) {
     var payload = {}
@@ -2719,9 +3089,11 @@ Item {
   }
 
   Component.onCompleted: {
+    Quickshell.execDetached([binPath(), "hypr-close-guard"])
     startWatch()
     loadAgents()
     loadProviders()
+    loadScreenshotsDir()
   }
 
   function startWatch() {
@@ -2907,6 +3279,8 @@ Item {
     onTriggered: {
       if (root.saveStatus === "ok") {
         root.saveDrawerOpen = false
+        root.saveTargetTurn = -2
+        root.saveTargetText = ""
         root.saveStatus = ""
       }
     }
@@ -2933,7 +3307,7 @@ Item {
         root.pendingSendAfterCrop = false
         root.pendingAutoReadAfterCrop = false
         if (doSend) Qt.callLater(root.sendDraft)
-        else if (doRead) Qt.callLater(root.startRead)
+        else if (doRead) Qt.callLater(function() { root.startInitialAnalyze("") })
       } else {
         root.pendingSendAfterCrop = false
         root.pendingAutoReadAfterCrop = false
@@ -2945,6 +3319,17 @@ Item {
   Process {
     id: contextToolProc
     stdout: SplitParser { onRead: function(line) { root.onContextToolLine(line) } }
+  }
+
+  Process {
+    id: screenshotsProc
+    stdout: StdioCollector { onStreamFinished: root.applyRecentScreenshots(text) }
+    onExited: root.loadingScreenshots = false
+  }
+
+  Process {
+    id: screenshotsDirProc
+    stdout: StdioCollector { onStreamFinished: root.applyScreenshotsDir(text) }
   }
 
   // Live reactive sync to shared Service.qml for BarWidget.qml
@@ -2973,6 +3358,8 @@ Item {
   Binding { target: root.service; property: "localeDisplayLabel"; value: root.localeDisplayLabel; when: root.service !== null }
   Binding { target: root.service; property: "hudPlacement"; value: root.hudPlacement; when: root.service !== null }
   Binding { target: root.service; property: "customPrompts"; value: root.customPrompts; when: root.service !== null }
+  Binding { target: root.service; property: "stickyPrompt"; value: root.stickyPrompt; when: root.service !== null }
+  Binding { target: root.service; property: "hiddenProviders"; value: root.hiddenProviders; when: root.service !== null }
   Binding { target: root.service; property: "customModels"; value: root.customModels; when: root.service !== null }
   Binding { target: root.service; property: "providerStatuses"; value: root.providerStatuses; when: root.service !== null }
   Binding { target: root.service; property: "availableModels"; value: root.availableModels; when: root.service !== null }
@@ -3004,6 +3391,8 @@ Item {
     function onSetHudPlacementRequested(placement) { root.pickHudPlacement(placement) }
     function onAddCustomPromptRequested(phrase) { root.addCustomPromptText(phrase) }
     function onRemoveCustomPromptRequested(phrase) { root.removeCustomPrompt(phrase) }
+    function onSetStickyPromptRequested(phrase) { root.setStickyPrompt(phrase) }
+    function onSetProviderHiddenRequested(vendor, hidden) { root.setProviderHidden(vendor, hidden) }
     function onSetCustomContextRequested(text) { root.setCustomContext(text) }
     function onSetContextFileRequested(path) { root.setContextFile(path) }
     function onEditContextFileRequested(path) { root.editContextFile(path) }
@@ -3027,24 +3416,27 @@ Item {
     property bool accent: false
     property bool active: false
     property bool danger: false
+    property bool prominent: false
     property color customColor: Commons.Color.accent
     signal pressed()
 
     readonly property bool iconOnly: label === "" && icon !== ""
-    width: iconOnly ? Style.space(24) : (btnRow.implicitWidth + Style.space(10))
-    height: Style.space(24)
-    radius: Style.space(6)
+    width: iconOnly ? root.sp(21) : (btnRow.implicitWidth + (prominent ? root.sp(12) : root.sp(8)))
+    height: prominent ? root.sp(22) : root.sp(21)
+    radius: root.sp(5)
     color: {
-      if (danger && btnMouse.containsMouse) return Util.alpha(Commons.Color.urgent, 0.20)
-      if (accent) return btnMouse.containsMouse ? Util.alpha(customColor, 0.28) : Util.alpha(customColor, 0.18)
-      if (active) return Util.alpha(customColor, 0.15)
-      return btnMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025)
+      if (danger && btnMouse.containsMouse) return Util.alpha(Commons.Color.urgent, 0.18)
+      if (accent) return btnMouse.containsMouse ? Util.alpha(customColor, 0.26) : Util.alpha(customColor, prominent ? 0.16 : 0.14)
+      if (active) return Util.alpha(customColor, prominent ? 0.18 : 0.13)
+      if (prominent) return btnMouse.containsMouse ? Util.alpha(root.fg, 0.14) : Util.alpha(root.fg, 0.075)
+      return btnMouse.containsMouse ? root.surfaceHover : "transparent"
     }
-    border.width: 1
+    border.width: (accent || active || prominent || btnMouse.containsMouse) ? 1 : 0
     border.color: {
       if (danger && btnMouse.containsMouse) return Commons.Color.urgent
-      if (accent || active) return Util.alpha(customColor, 0.65)
-      return btnMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08)
+      if (accent || active) return Util.alpha(customColor, prominent ? 0.62 : 0.55)
+      if (prominent) return btnMouse.containsMouse ? Util.alpha(root.fg, 0.42) : Util.alpha(root.fg, 0.24)
+      return Util.alpha(root.fg, 0.16)
     }
 
     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
@@ -3053,14 +3445,14 @@ Item {
     Row {
       id: btnRow
       anchors.centerIn: parent
-      spacing: Style.space(4)
+      spacing: root.sp(3)
       PlainText {
         visible: navBtn.icon !== ""
         anchors.verticalCenter: parent.verticalCenter
         text: navBtn.icon
-        color: navBtn.danger && btnMouse.containsMouse ? Commons.Color.urgent : (navBtn.accent || navBtn.active ? navBtn.customColor : root.fg)
+        color: navBtn.danger && btnMouse.containsMouse ? Commons.Color.urgent : (navBtn.accent || navBtn.active ? navBtn.customColor : (navBtn.prominent ? root.fg : root.dim))
         font.family: root.face
-        font.pixelSize: navBtn.iconOnly ? Math.round(Style.font.body * 1.15) : Style.font.caption
+        font.pixelSize: navBtn.iconOnly ? root.fs(Style.font.body) : root.fs(Style.font.caption)
       }
       PlainText {
         visible: navBtn.label !== ""
@@ -3068,8 +3460,8 @@ Item {
         text: navBtn.label
         color: navBtn.danger && btnMouse.containsMouse ? Commons.Color.urgent : (navBtn.active ? navBtn.customColor : root.fg)
         font.family: root.face
-        font.pixelSize: Style.font.caption
-        font.bold: navBtn.accent || navBtn.active
+        font.pixelSize: root.fs(Style.font.caption)
+        font.bold: navBtn.accent || navBtn.active || navBtn.prominent
       }
     }
 
@@ -3095,7 +3487,7 @@ Item {
     anchors.bottom: true
     anchors.left: !root.effectiveDocked || root.hudPlacement === "dock-left"
     anchors.right: !root.effectiveDocked || root.hudPlacement === "dock-right"
-    implicitWidth: root.effectiveDocked ? Style.space(460) : 0
+    implicitWidth: root.effectiveDocked ? Math.max(Style.space(380), Math.min(Style.space(480), Math.round((Screen.width > 0 ? Screen.width : 1920) * 0.26))) : 0
     color: "transparent"
     // In dock-left/dock-right mode (when not fullscreen), ExclusionMode.Normal + explicit exclusiveZone
     // reserves exact space inside Hyprland's tiling layout so windows tile cleanly alongside Aeye.
@@ -3120,57 +3512,65 @@ Item {
       anchors.fill: parent
       focus: true
       Keys.onEscapePressed: root.handleEscape()
+      Keys.onPressed: function(event) {
+        if ((event.modifiers & Qt.MetaModifier) && (event.key === Qt.Key_Q || event.key === Qt.Key_W)) {
+          root.close()
+          event.accepted = true
+        }
+      }
 
       Rectangle {
         id: mainCard
         readonly property int headerNeededWidth: (
-          (dragGrip.visible ? dragGrip.implicitWidth + Style.space(6) : 0)
+          (dragGrip.visible ? dragGrip.implicitWidth + root.sp(5) : 0)
           + modelPill.naturalWidth
-          + (root.handoffFromLabel !== "" && !root.effectiveDocked ? Math.min(handoffBadge.naturalWidth, Style.space(240)) + Style.space(6) : 0)
-          + (sysDebugPill.visible ? sysDebugPill.naturalWidth + Style.space(6) : 0)
-          + rightHeaderRow.implicitWidth + Style.space(28) + root.pad * 2
+          + (root.handoffFromLabel !== "" && !root.effectiveDocked ? Math.min(handoffBadge.naturalWidth, root.sp(200)) + root.sp(5) : 0)
+          + (sysDebugPill.visible ? sysDebugPill.naturalWidth + root.sp(5) : 0)
+          + rightHeaderRow.implicitWidth + root.sp(20) + root.pad * 2
         )
-        readonly property real padEdge: Style.space(12)
-        readonly property real floatingContentHeight: topSection.implicitHeight + (!root.editing ? Style.space(12) + middleCol.implicitHeight + Style.space(12) + bottomSection.implicitHeight : 0) + root.pad * 2
+        readonly property real padEdge: root.sp(10)
+        readonly property real floatingContentHeight: topSection.implicitHeight + (!root.editing ? root.sp(8) + middleCol.implicitHeight + root.sp(8) + bottomSection.implicitHeight : 0) + root.pad * 2
         width: {
-          if (root.editing) return Math.min(winRoot.width - Style.space(32), 420)
-          if (root.fullscreen) return Math.max(Style.space(480), winRoot.width - Style.space(24))
-          if (root.effectiveDocked) return Math.max(Style.space(320), winRoot.width - Style.space(12))
-          if (root.compactChatMode) return Math.min(winRoot.width - Style.space(32), Math.max(520, headerNeededWidth))
-          if (root.hudPlacement === "corner") return Math.min(winRoot.width - Style.space(32), Math.max(660, headerNeededWidth))
-          return Math.min(winRoot.width - Style.space(32), Math.max(820, headerNeededWidth))
+          var maxW = Math.max(root.sp(320), winRoot.width - root.sp(24))
+          if (root.editing) return Math.min(maxW, root.sp(420))
+          if (root.fullscreen) return Math.max(root.sp(480), winRoot.width - root.sp(20))
+          if (root.effectiveDocked) return Math.max(root.sp(340), winRoot.width - root.sp(10))
+          if (root.compactChatMode) return Math.min(maxW, Math.max(Math.min(root.sp(560), Math.round(winRoot.width * 0.40)), headerNeededWidth))
+          if (root.hudPlacement === "corner") return Math.min(maxW, Math.max(Math.min(root.sp(640), Math.round(winRoot.width * 0.44)), headerNeededWidth))
+          var autoW = Math.max(root.sp(600), Math.min(root.sp(780), Math.round(winRoot.width * 0.48)))
+          return Math.min(maxW, Math.max(autoW, headerNeededWidth))
         }
         height: {
-          if (root.editing) return Math.min(winRoot.height - Style.space(64), floatingContentHeight)
-          if (root.fullscreen) return Math.max(Style.space(360), winRoot.height - Style.space(56))
-          if (root.effectiveDocked) return Math.max(Style.space(240), winRoot.height - Style.space(12))
-          return Math.min(winRoot.height - Style.space(64), floatingContentHeight)
+          if (root.editing) return Math.min(winRoot.height - root.sp(56), floatingContentHeight)
+          if (root.fullscreen) return Math.max(root.sp(340), winRoot.height - root.sp(48))
+          if (root.effectiveDocked) return Math.max(root.sp(220), winRoot.height - root.sp(10))
+          return Math.min(winRoot.height - root.sp(56), floatingContentHeight)
         }
         x: {
-          if (root.editing) return Math.max(Style.space(8), (winRoot.width - width) / 2)
-          if (root.fullscreen) return Style.space(12)
-          if (root.effectiveDocked) return Style.space(6)
-          if (root.hasCustomPos) return Math.max(Style.space(8), Math.min(winRoot.width - width - Style.space(8), root.customX))
-          if (root.hudPlacement === "corner" || root.compactChatMode) return Math.max(Style.space(8), winRoot.width - width - padEdge)
-          return Math.max(Style.space(8), (winRoot.width - width) / 2)
+          if (root.editing) return Math.max(root.sp(8), (winRoot.width - width) / 2)
+          if (root.fullscreen) return root.sp(10)
+          if (root.effectiveDocked) return root.sp(5)
+          if (root.hasCustomPos) return Math.max(root.sp(8), Math.min(winRoot.width - width - root.sp(8), root.customX))
+          if (root.hudPlacement === "corner" || root.compactChatMode) return Math.max(root.sp(8), winRoot.width - width - padEdge)
+          return Math.max(root.sp(8), (winRoot.width - width) / 2)
         }
         y: {
-          if (root.editing) return Math.max(Style.space(44), winRoot.height - height - padEdge)
-          if (root.fullscreen) return Style.space(44)
-          if (root.effectiveDocked) return Style.space(6)
-          if (root.hasCustomPos) return Math.max(Style.space(44), Math.min(winRoot.height - height - Style.space(8), root.customY))
-          if (root.hudPlacement === "top") return Style.space(48)
-          return Math.max(Style.space(44), winRoot.height - height - padEdge)
+          if (root.editing) return Math.max(root.sp(40), winRoot.height - height - padEdge)
+          if (root.fullscreen) return root.sp(40)
+          if (root.effectiveDocked) return root.sp(5)
+          if (root.hasCustomPos) return Math.max(root.sp(40), Math.min(winRoot.height - height - root.sp(8), root.customY))
+          if (root.hudPlacement === "top") return root.sp(44)
+          return Math.max(root.sp(40), winRoot.height - height - padEdge)
         }
         radius: root.radius
-        color: Util.alpha(root.bg, 0.96)
+        color: Util.alpha(root.bg, 0.94)
         border.width: 1
-        border.color: root.stage === "analysing" ? Util.alpha(Commons.Color.accent, 0.45) : root.line
+        border.color: root.stage === "analysing" ? Util.alpha(Commons.Color.accent, 0.42) : Util.alpha(root.line, 0.65)
         clip: true
 
-        Behavior on width { enabled: !root.dragging && !root.effectiveDocked; NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: !root.dragging && !root.effectiveDocked; NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
-        Behavior on border.color { ColorAnimation { duration: Style.duration(220) } }
+        Behavior on width { enabled: !root.dragging && !root.effectiveDocked; NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: !root.dragging && !root.effectiveDocked; NumberAnimation { duration: Style.duration(170); easing.type: Easing.OutCubic } }
+        Behavior on border.color { ColorAnimation { duration: Style.duration(200) } }
 
         // TOP SECTION (Minimal logo-free header bar + inline pickers/drawers)
         Column {
@@ -3181,14 +3581,14 @@ Item {
           anchors.leftMargin: root.pad
           anchors.rightMargin: root.pad
           anchors.topMargin: root.pad
-          spacing: Style.space(10)
+          spacing: root.sp(7)
 
-          // 1. HEADER BAR (Always single-line: Active Model on left, Image/Edit & Window Controls on right)
+          // 1. HEADER BAR (Always single-line: Active Model on left, Folder/Image/Edit & Window Controls on right)
           Item {
             id: headerBar
             visible: !root.editing
             width: parent.width
-            height: Style.space(28)
+            height: root.sp(24)
 
             // Drag handle across header empty space when floating
             MouseArea {
@@ -3232,50 +3632,55 @@ Item {
               id: leftHeaderRow
               anchors.left: parent.left
               anchors.right: rightHeaderRow.left
-              anchors.rightMargin: Style.space(8)
+              anchors.rightMargin: root.sp(6)
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(6)
+              spacing: root.sp(5)
               clip: true
 
-              PlainText {
+              EyeMark {
                 id: dragGrip
-                visible: !root.effectiveDocked
                 anchors.verticalCenter: parent.verticalCenter
-                text: "⠿"
-                color: dragArea.containsMouse || root.dragging ? Commons.Color.accent : root.dim
-                font.family: root.face
-                font.pixelSize: Style.font.caption
+                width: root.sp(17)
+                height: root.sp(17)
+                implicitWidth: width
+                implicitHeight: height
+                color: dragArea.containsMouse ? Commons.Color.accent : root.fg
+                accentColor: Commons.Color.accent
+                readyColor: root.colSuccess
+                active: true
+                ready: root.hasUnreadAnswer
+                scanning: root.stage === "analysing" && !root.paused && root.windowOpen
               }
 
-              // Sleek Model Selector Button (tight 24px box, 6px corners, subtle 8% border, no ✦ icon)
+              // Sleek Model Selector Button (lightweight pill)
               Rectangle {
                 id: modelPill
-                readonly property real naturalWidth: modelPillText.implicitWidth + (modelPulseDot.visible ? modelPulseDot.width + Style.space(5) : 0) + Style.space(10)
-                readonly property real maxWidth: Math.max(Style.space(84), leftHeaderRow.width - (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0) - (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0))
+                readonly property real naturalWidth: modelPillText.implicitWidth + (modelPulseDot.visible ? modelPulseDot.width + root.sp(4) : 0) + root.sp(10)
+                readonly property real maxWidth: Math.max(root.sp(76), leftHeaderRow.width - (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0) - (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0))
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(naturalWidth, maxWidth)
-                height: Style.space(24)
-                radius: Style.space(6)
+                height: root.sp(21)
+                radius: root.sp(5)
                 color: modelBadgeMouse.containsMouse || root.modelPickerOpen ? root.surfaceHover : Util.alpha(root.fg, 0.025)
-                border.width: 1
-                border.color: modelBadgeMouse.containsMouse || root.modelPickerOpen ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
+                border.width: modelBadgeMouse.containsMouse || root.modelPickerOpen ? 1 : 0
+                border.color: Commons.Color.accent
                 clip: true
 
                 Row {
                   id: modelBadgeRow
                   anchors.left: parent.left
                   anchors.right: parent.right
-                  anchors.leftMargin: Style.space(5)
-                  anchors.rightMargin: Style.space(5)
+                  anchors.leftMargin: root.sp(5)
+                  anchors.rightMargin: root.sp(5)
                   anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(5)
+                  spacing: root.sp(4)
 
                   Rectangle {
                     id: modelPulseDot
                     visible: root.stage === "analysing"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Style.space(5)
-                    height: Style.space(5)
+                    width: root.sp(5)
+                    height: root.sp(5)
                     radius: width / 2
                     color: Commons.Color.accent
                     SequentialAnimation on opacity {
@@ -3293,7 +3698,7 @@ Item {
                     text: root.producerName + " · " + root.modelLabel + " ▾"
                     color: root.fg
                     font.family: root.face
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fs(Style.font.caption)
                     font.bold: true
                     elide: Text.ElideRight
                   }
@@ -3309,7 +3714,14 @@ Item {
                   onClicked: function(mouse) {
                     root.tooltipShown = false
                     if (mouse.button === Qt.RightButton) root.cycleActiveModel()
-                    else root.modelPickerOpen = !root.modelPickerOpen
+                    else {
+                      root.modelPickerOpen = !root.modelPickerOpen
+                      if (root.modelPickerOpen) {
+                        root.historyDrawerOpen = false
+                        root.screenshotsDrawerOpen = false
+                        root.promptsDrawerOpen = false
+                      }
+                    }
                   }
                 }
               }
@@ -3317,16 +3729,16 @@ Item {
               // Subtle Handoff Badge when Turn 2 automatically delegated to a specialist AI (shown in header when floating/fullscreen and space permits)
               Rectangle {
                 id: handoffBadge
-                readonly property real naturalWidth: handoffLbl.implicitWidth + Style.space(10)
+                readonly property real naturalWidth: handoffLbl.implicitWidth + root.sp(8)
                 readonly property real usedWidth: (dragGrip.visible ? dragGrip.implicitWidth + leftHeaderRow.spacing : 0)
                   + modelPill.width + leftHeaderRow.spacing
                   + (sysDebugPill.visible ? sysDebugPill.width + leftHeaderRow.spacing : 0)
                 readonly property real availWidth: Math.max(0, leftHeaderRow.width - usedWidth)
-                visible: root.handoffFromLabel !== "" && !root.effectiveDocked && availWidth >= Style.space(56)
+                visible: root.handoffFromLabel !== "" && !root.effectiveDocked && availWidth >= root.sp(48)
                 anchors.verticalCenter: parent.verticalCenter
                 width: visible ? Math.min(naturalWidth, availWidth) : 0
-                height: Style.space(24)
-                radius: Style.space(6)
+                height: root.sp(21)
+                radius: root.sp(5)
                 color: Util.alpha(Commons.Color.accent, 0.10)
                 border.width: 1
                 border.color: Util.alpha(Commons.Color.accent, 0.35)
@@ -3337,12 +3749,12 @@ Item {
                   anchors.verticalCenter: parent.verticalCenter
                   anchors.left: parent.left
                   anchors.right: parent.right
-                  anchors.leftMargin: Style.space(5)
-                  anchors.rightMargin: Style.space(5)
+                  anchors.leftMargin: root.sp(4)
+                  anchors.rightMargin: root.sp(4)
                   text: root.t("handoffFrom") + " " + root.handoffFromLabel
                   color: Commons.Color.accent
                   font.family: root.face
-                  font.pixelSize: Math.max(9, Style.font.caption - 1)
+                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                   font.bold: true
                   elide: Text.ElideRight
                 }
@@ -3358,12 +3770,12 @@ Item {
               // Opt-in System Debug indicator pill (visible only when System Debug is enabled)
               Rectangle {
                 id: sysDebugPill
-                readonly property real naturalWidth: sysDebugLbl.implicitWidth + Style.space(10)
+                readonly property real naturalWidth: sysDebugLbl.implicitWidth + root.sp(8)
                 visible: root.systemDebug
                 anchors.verticalCenter: parent.verticalCenter
                 width: visible ? naturalWidth : 0
-                height: Style.space(24)
-                radius: Style.space(6)
+                height: root.sp(21)
+                radius: root.sp(5)
                 color: sysDebugMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.22) : Util.alpha(Commons.Color.urgent, 0.12)
                 border.width: 1
                 border.color: Util.alpha(Commons.Color.urgent, 0.55)
@@ -3371,14 +3783,14 @@ Item {
                 Row {
                   id: sysDebugRow
                   anchors.centerIn: parent
-                  spacing: Style.space(4)
+                  spacing: root.sp(3)
 
                   PlainText {
                     id: sysDebugLbl
                     text: "SYSDEBUG"
                     color: Commons.Color.urgent
                     font.family: root.face
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fs(Style.font.caption)
                     font.bold: true
                   }
                 }
@@ -3401,12 +3813,83 @@ Item {
               id: rightHeaderRow
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(4)
+              spacing: root.sp(3)
+
+              // Folder icon for previous Aeye screenshots (left-click: gallery drawer, right-click: open ~/Pictures/Aeye)
+              Rectangle {
+                id: shotsFolderBtn
+                width: root.sp(22)
+                height: root.sp(21)
+                anchors.verticalCenter: parent.verticalCenter
+                radius: root.sp(5)
+                color: root.screenshotsDrawerOpen
+                  ? Util.alpha(Commons.Color.accent, 0.15)
+                  : (shotsFolderMouse.containsMouse ? root.surfaceHover : "transparent")
+                border.width: (root.screenshotsDrawerOpen || shotsFolderMouse.containsMouse) ? 1 : 0
+                border.color: root.screenshotsDrawerOpen ? Util.alpha(Commons.Color.accent, 0.6) : Util.alpha(root.fg, 0.16)
+                Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+                Canvas {
+                  id: folderIconCanvas
+                  anchors.centerIn: parent
+                  width: root.sp(13)
+                  height: root.sp(11)
+                  property color strokeColor: root.screenshotsDrawerOpen || shotsFolderMouse.containsMouse ? Commons.Color.accent : root.dim
+                  onStrokeColorChanged: requestPaint()
+                  onWidthChanged: requestPaint()
+                  onHeightChanged: requestPaint()
+                  onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = strokeColor
+                    ctx.lineWidth = Math.max(1.2, width * 0.1)
+                    ctx.lineCap = "round"
+                    ctx.lineJoin = "round"
+                    var p = 1.0
+                    var w = width - p * 2
+                    var h = height - p * 2
+                    ctx.beginPath()
+                    ctx.moveTo(p, p + h * 0.22)
+                    ctx.lineTo(p, p + h * 0.10)
+                    ctx.lineTo(p + w * 0.38, p + h * 0.10)
+                    ctx.lineTo(p + w * 0.50, p + h * 0.26)
+                    ctx.lineTo(p + w, p + h * 0.26)
+                    ctx.lineTo(p + w, p + h)
+                    ctx.lineTo(p, p + h)
+                    ctx.closePath()
+                    ctx.stroke()
+                  }
+                }
+
+                MouseArea {
+                  id: shotsFolderMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  acceptedButtons: Qt.LeftButton | Qt.RightButton
+                  cursorShape: Qt.PointingHandCursor
+                  onContainsMouseChanged: root.setHover(shotsFolderBtn, containsMouse, root.t("tipShotsFolder"))
+                  onClicked: function(mouse) {
+                    root.tooltipShown = false
+                    if (mouse.button === Qt.RightButton) {
+                      root.openScreenshotsDir()
+                      return
+                    }
+                    root.screenshotsDrawerOpen = !root.screenshotsDrawerOpen
+                    if (root.screenshotsDrawerOpen) {
+                      root.modelPickerOpen = false
+                      root.historyDrawerOpen = false
+                      root.promptsDrawerOpen = false
+                      root.loadRecentScreenshots()
+                    }
+                  }
+                }
+              }
 
               NavButton {
-                icon: ""
+                icon: "◫"
                 label: root.previewOpen ? root.t("hideImgShort") : root.t("image")
                 tip: root.t("tipImage")
+                prominent: true
                 active: root.previewOpen
                 onPressed: {
                   root.previewOpen = !root.previewOpen
@@ -3415,9 +3898,12 @@ Item {
               }
 
               NavButton {
-                icon: ""
+                icon: "✎"
                 label: "Edit"
                 tip: root.t("tipOmasnap")
+                prominent: true
+                accent: true
+                customColor: Commons.Color.accent
                 onPressed: root.beginEdit()
               }
 
@@ -3425,9 +3911,9 @@ Item {
               Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 1
-                height: Style.space(16)
+                height: root.sp(13)
                 color: root.line
-                opacity: 0.7
+                opacity: 0.55
               }
 
               NavButton {
@@ -3467,16 +3953,16 @@ Item {
             }
           }
 
-          // 1b. INLINE SMART MODEL & AGENT PICKER DRAWER
+          // 1b. INLINE SMART MODEL & AGENT PICKER DRAWER (with provider remove/restore)
           Rectangle {
             id: modelPickerDrawer
             visible: !root.editing && root.modelPickerOpen
             width: parent.width
-            height: visible ? (pickerCol.implicitHeight + Style.space(16)) : 0
-            radius: Style.space(9)
+            height: visible ? (pickerCol.implicitHeight + root.sp(12)) : 0
+            radius: root.sp(8)
             color: root.surface
             border.width: 1
-            border.color: root.line
+            border.color: Util.alpha(root.line, 0.65)
             clip: true
 
             Column {
@@ -3484,10 +3970,10 @@ Item {
               anchors.left: parent.left
               anchors.right: parent.right
               anchors.top: parent.top
-              anchors.margins: Style.space(8)
-              spacing: Style.space(8)
+              anchors.margins: root.sp(6)
+              spacing: root.sp(6)
 
-              // Header: Title + Vendor Filter Tabs + Add Model button
+              // Header: Title + Dynamic Vendor Filter Tabs (hover/right-click to remove) + Add Model button
               Item {
                 width: parent.width
                 height: Math.max(pickerTitleRow.implicitHeight, addModelToggleBtn.height)
@@ -3496,56 +3982,97 @@ Item {
                   id: pickerTitleRow
                   anchors.left: parent.left
                   anchors.right: addModelToggleBtn.left
-                  anchors.rightMargin: Style.space(8)
+                  anchors.rightMargin: root.sp(6)
                   anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(4)
+                  spacing: root.sp(4)
 
                   PlainText {
-                    height: Style.space(20)
+                    height: root.sp(18)
                     verticalAlignment: Text.AlignVCenter
-                    text: "✦ " + (root.activeLang === "no" ? "AI Modeller" : "AI Models") + "  "
+                    text: "✦ " + (root.activeLang === "no" ? "Modeller" : "Models")
                     color: root.fg
                     font.family: root.face
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fs(Style.font.caption)
                     font.bold: true
                   }
 
                   Repeater {
-                    model: [
-                      { id: "all", label: root.activeLang === "no" ? "Alle" : "All" },
-                      { id: "gemini", label: "Gemini" },
-                      { id: "anthropic", label: "Claude" },
-                      { id: "xai", label: "Grok" },
-                      { id: "openai", label: "OpenAI" },
-                      { id: "qwen", label: "Qwen" },
-                      { id: "local", label: "Local" }
-                    ]
+                    model: root.visibleProviderTabs
                     delegate: Rectangle {
                       required property var modelData
                       readonly property bool active: root.modelPickerVendorFilter === modelData.id
-                      width: tabTxt.implicitWidth + Style.space(10)
-                      height: Style.space(20)
-                      radius: Style.space(4)
-                      color: active ? Util.alpha(Commons.Color.accent, 0.22) : (tabMouse.containsMouse ? root.surfaceHover : "transparent")
-                      border.width: 1
-                      border.color: active ? Commons.Color.accent : (tabMouse.containsMouse ? Util.alpha(root.fg, 0.18) : "transparent")
+                      readonly property bool removable: modelData.id !== "all"
+                      width: tabInnerRow.implicitWidth + root.sp(10)
+                      height: root.sp(18)
+                      radius: root.sp(4)
+                      color: active ? Util.alpha(Commons.Color.accent, 0.20) : (tabMouse.containsMouse || tabRmMouse.containsMouse ? root.surfaceHover : "transparent")
+                      border.width: active || tabMouse.containsMouse || tabRmMouse.containsMouse ? 1 : 0
+                      border.color: active ? Commons.Color.accent : Util.alpha(root.fg, 0.16)
 
-                      PlainText {
-                        id: tabTxt
+                      Row {
+                        id: tabInnerRow
                         anchors.centerIn: parent
-                        text: modelData.label
-                        color: active ? Commons.Color.accent : root.dim
-                        font.family: root.face
-                        font.pixelSize: Style.font.caption - 1
-                        font.bold: active
+                        spacing: root.sp(4)
+
+                        PlainText {
+                          anchors.verticalCenter: parent.verticalCenter
+                          text: modelData.label
+                          color: active ? Commons.Color.accent : root.dim
+                          font.family: root.face
+                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                          font.bold: active
+                        }
+
+                        PlainText {
+                          id: tabRmLbl
+                          visible: removable
+                          anchors.verticalCenter: parent.verticalCenter
+                          text: "×"
+                          color: tabRmMouse.containsMouse ? Commons.Color.urgent : root.dim
+                          opacity: (active || tabMouse.containsMouse || tabRmMouse.containsMouse) ? 1.0 : 0.48
+                          font.family: root.face
+                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                          font.bold: true
+                        }
                       }
 
                       MouseArea {
                         id: tabMouse
-                        anchors.fill: parent
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: removable ? tabRmArea.left : parent.right
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.modelPickerVendorFilter = modelData.id
+                        onClicked: function(mouse) {
+                          if (mouse.button === Qt.RightButton && removable) {
+                            root.setProviderHidden(modelData.id, true)
+                          } else {
+                            root.modelPickerVendorFilter = modelData.id
+                          }
+                        }
+                      }
+
+                      Item {
+                        id: tabRmArea
+                        visible: removable
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: root.sp(14)
+
+                        MouseArea {
+                          id: tabRmMouse
+                          anchors.fill: parent
+                          hoverEnabled: true
+                          cursorShape: Qt.PointingHandCursor
+                          onContainsMouseChanged: root.setHover(tabRmArea, containsMouse, root.t("hideProvider") + " (" + modelData.label + ")")
+                          onClicked: {
+                            root.clearHover()
+                            root.setProviderHidden(modelData.id, true)
+                          }
+                        }
                       }
                     }
                   }
@@ -3555,20 +4082,20 @@ Item {
                   id: addModelToggleBtn
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  width: addBtnTxt.implicitWidth + Style.space(10)
-                  height: Style.space(20)
-                  radius: Style.space(4)
+                  width: addBtnTxt.implicitWidth + root.sp(8)
+                  height: root.sp(18)
+                  radius: root.sp(4)
                   color: root.modelPickerAddOpen ? Util.alpha(Commons.Color.accent, 0.2) : (addBtnMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.04))
                   border.width: 1
-                  border.color: root.modelPickerAddOpen ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+                  border.color: root.modelPickerAddOpen ? Commons.Color.accent : Util.alpha(root.fg, 0.10)
 
                   PlainText {
                     id: addBtnTxt
                     anchors.centerIn: parent
-                    text: root.modelPickerAddOpen ? "✕ " + (root.activeLang === "no" ? "Lukk" : "Close") : "+ " + (root.activeLang === "no" ? "Legg til" : "Add Model")
+                    text: root.modelPickerAddOpen ? "✕" : "+ " + (root.activeLang === "no" ? "Legg til" : "Add")
                     color: root.modelPickerAddOpen ? Commons.Color.accent : root.fg
                     font.family: root.face
-                    font.pixelSize: Style.font.caption - 1
+                    font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                   }
 
                   MouseArea {
@@ -3585,31 +4112,31 @@ Item {
               Rectangle {
                 visible: root.modelPickerAddOpen
                 width: parent.width
-                height: visible ? Style.space(32) : 0
-                radius: Style.space(6)
+                height: visible ? root.sp(28) : 0
+                radius: root.sp(5)
                 color: Util.alpha(root.fg, 0.03)
                 border.width: 1
                 border.color: Util.alpha(root.fg, 0.1)
 
                 Row {
                   anchors.fill: parent
-                  anchors.margins: Style.space(4)
-                  spacing: Style.space(6)
+                  anchors.margins: root.sp(3)
+                  spacing: root.sp(5)
 
                   Rectangle {
-                    width: Style.space(80)
+                    width: root.sp(72)
                     height: parent.height
-                    radius: Style.space(4)
+                    radius: root.sp(4)
                     color: root.surfaceHover
                     border.width: 1
-                    border.color: Util.alpha(root.fg, 0.15)
+                    border.color: Util.alpha(root.fg, 0.14)
 
                     PlainText {
                       anchors.centerIn: parent
                       text: root.modelPickerNewVendor.toUpperCase()
                       color: Commons.Color.accent
                       font.family: root.face
-                      font.pixelSize: Style.font.caption - 1
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                       font.bold: true
                     }
 
@@ -3617,7 +4144,11 @@ Item {
                       anchors.fill: parent
                       cursorShape: Qt.PointingHandCursor
                       onClicked: {
-                        var vlist = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
+                        var vlist = []
+                        for (var vi = 0; vi < root.visibleProviderTabs.length; vi++) {
+                          if (root.visibleProviderTabs[vi].id !== "all") vlist.push(root.visibleProviderTabs[vi].id)
+                        }
+                        if (vlist.length === 0) vlist = ["gemini", "anthropic", "xai", "openai", "qwen", "local"]
                         var idx = vlist.indexOf(root.modelPickerNewVendor)
                         root.modelPickerNewVendor = vlist[(idx + 1) % vlist.length]
                       }
@@ -3625,22 +4156,22 @@ Item {
                   }
 
                   Rectangle {
-                    width: Math.max(Style.space(80), parent.width - Style.space(152))
+                    width: Math.max(root.sp(70), parent.width - root.sp(136))
                     height: parent.height
-                    radius: Style.space(4)
+                    radius: root.sp(4)
                     color: root.surface
                     border.width: 1
-                    border.color: newModelInput.activeFocus ? Commons.Color.accent : Util.alpha(root.fg, 0.15)
+                    border.color: newModelInput.activeFocus ? Commons.Color.accent : Util.alpha(root.fg, 0.14)
 
                     TextInput {
                       id: newModelInput
                       anchors.fill: parent
-                      anchors.leftMargin: Style.space(6)
-                      anchors.rightMargin: Style.space(6)
+                      anchors.leftMargin: root.sp(6)
+                      anchors.rightMargin: root.sp(6)
                       verticalAlignment: TextInput.AlignVCenter
                       color: root.fg
                       font.family: root.face
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.fs(Style.font.caption)
                       clip: true
                       text: root.modelPickerNewId
                       onTextChanged: root.modelPickerNewId = text
@@ -3649,10 +4180,10 @@ Item {
                       PlainText {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
-                        text: root.activeLang === "no" ? "Skriv inn modell-ID (f.eks. claude-3-7-sonnet)..." : "Enter model ID..."
+                        text: root.activeLang === "no" ? "Modell-ID…" : "Model ID…"
                         color: root.dim
                         font.family: root.face
-                        font.pixelSize: Style.font.caption
+                        font.pixelSize: root.fs(Style.font.caption)
                         visible: newModelInput.text.length === 0 && !newModelInput.activeFocus
                       }
                     }
@@ -3667,9 +4198,9 @@ Item {
                         root.modelPickerAddOpen = false
                       }
                     }
-                    width: Style.space(60)
+                    width: root.sp(52)
                     height: parent.height
-                    radius: Style.space(4)
+                    radius: root.sp(4)
                     color: Commons.Color.accent
 
                     PlainText {
@@ -3677,7 +4208,7 @@ Item {
                       text: root.activeLang === "no" ? "Lagre" : "Save"
                       color: Commons.Color.background
                       font.family: root.face
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.fs(Style.font.caption)
                       font.bold: true
                     }
 
@@ -3690,10 +4221,20 @@ Item {
                 }
               }
 
-              // Filtrert modell-liste
+              // Filtered model list
+              PlainText {
+                visible: root.activeModelIndices().length === 0
+                width: parent.width
+                text: root.t("noVisibleModels")
+                color: root.dim
+                font.family: root.face
+                font.pixelSize: root.fs(Style.font.caption)
+                wrapMode: Text.WordWrap
+              }
+
               Flow {
                 width: parent.width
-                spacing: Style.space(6)
+                spacing: root.sp(4)
 
                 Repeater {
                   model: root.modelChoices
@@ -3706,23 +4247,23 @@ Item {
                                                           String(modelData.vendorKey || "").toLowerCase() === root.modelPickerVendorFilter ||
                                                           (root.modelPickerVendorFilter === "anthropic" && String(modelData.vendor || "").toLowerCase().indexOf("claude") !== -1)
                     visible: ready && matchesFilter
-                    width: visible ? mpRow.implicitWidth + Style.space(12) : 0
-                    height: visible ? Style.space(26) : 0
-                    radius: Style.space(6)
-                    color: selected ? Util.alpha(Commons.Color.accent, 0.2) : (mpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.03))
+                    width: visible ? mpRow.implicitWidth + root.sp(10) : 0
+                    height: visible ? root.sp(22) : 0
+                    radius: root.sp(5)
+                    color: selected ? Util.alpha(Commons.Color.accent, 0.18) : (mpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
                     border.width: 1
-                    border.color: selected ? Commons.Color.accent : (mpMouse.containsMouse ? Util.alpha(root.fg, 0.25) : Util.alpha(root.fg, 0.08))
+                    border.color: selected ? Commons.Color.accent : (mpMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.07))
 
                     Row {
                       id: mpRow
                       anchors.centerIn: parent
-                      spacing: Style.space(5)
+                      spacing: root.sp(4)
 
                       PlainText {
                         text: (selected ? "● " : "") + modelData.vendor + " · " + modelData.label + (modelData.reasoning ? " 🧠" : "")
                         color: selected ? Commons.Color.accent : root.fg
                         font.family: root.face
-                        font.pixelSize: Style.font.caption
+                        font.pixelSize: root.fs(Style.font.caption)
                         font.bold: selected
                       }
 
@@ -3730,7 +4271,7 @@ Item {
                         visible: modelData.custom === true
                         text: "★"
                         color: Commons.Color.accent
-                        font.pixelSize: Style.font.caption - 2
+                        font.pixelSize: Math.max(8, root.fs(Style.font.caption) - 2)
                       }
                     }
 
@@ -3747,6 +4288,464 @@ Item {
                   }
                 }
               }
+
+              // Restore removed providers row (only shown when user has removed/hidden at least one provider)
+              Flow {
+                visible: root.hiddenProviders.length > 0
+                width: parent.width
+                spacing: root.sp(4)
+
+                PlainText {
+                  height: root.sp(18)
+                  verticalAlignment: Text.AlignVCenter
+                  text: root.t("restoreProviders")
+                  color: root.dim
+                  font.family: root.face
+                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                }
+
+                Repeater {
+                  model: root.hiddenProviders
+                  delegate: Rectangle {
+                    required property string modelData
+                    width: restProvLbl.implicitWidth + root.sp(10)
+                    height: root.sp(18)
+                    radius: root.sp(4)
+                    color: restProvMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.18) : Util.alpha(root.fg, 0.03)
+                    border.width: 1
+                    border.color: restProvMouse.containsMouse ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+
+                    PlainText {
+                      id: restProvLbl
+                      anchors.centerIn: parent
+                      text: "+ " + root.providerDisplayLabel(modelData)
+                      color: restProvMouse.containsMouse ? Commons.Color.accent : root.dim
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                    }
+
+                    MouseArea {
+                      id: restProvMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.setProviderHidden(modelData, false)
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // 1d. INLINE PREVIOUS SCREENSHOTS DRAWER (~/Pictures/Aeye gallery)
+          Rectangle {
+            id: screenshotsDrawer
+            visible: !root.editing && root.screenshotsDrawerOpen
+            width: parent.width
+            height: visible ? (shotsDrawerCol.implicitHeight + root.sp(12)) : 0
+            radius: root.sp(8)
+            color: root.surface
+            border.width: 1
+            border.color: Util.alpha(root.line, 0.65)
+            clip: true
+
+            Column {
+              id: shotsDrawerCol
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: root.sp(6)
+              spacing: root.sp(6)
+
+              Item {
+                width: parent.width
+                height: root.sp(20)
+
+                PlainText {
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: root.t("shotsTitle") + "  ·  " + root.screenshotsDirDisplay
+                  color: root.fg
+                  font.family: root.face
+                  font.pixelSize: root.fs(Style.font.caption)
+                  font.bold: true
+                }
+
+                Row {
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: root.sp(4)
+
+                  NavButton {
+                    icon: "↻"
+                    label: ""
+                    tip: root.t("shotsTitle")
+                    onPressed: root.loadRecentScreenshots()
+                  }
+
+                  NavButton {
+                    icon: "↗"
+                    label: root.t("openFolder")
+                    tip: root.screenshotsDirDisplay
+                    onPressed: root.openScreenshotsDir()
+                  }
+                }
+              }
+
+              PlainText {
+                visible: !root.loadingScreenshots && root.recentScreenshots.length === 0
+                text: root.t("shotsEmpty") + " (" + root.screenshotsDirDisplay + ")"
+                color: root.dim
+                font.family: root.face
+                font.pixelSize: root.fs(Style.font.caption)
+              }
+
+              Flickable {
+                id: shotsFlick
+                visible: root.recentScreenshots.length > 0
+                width: parent.width
+                height: root.sp(78)
+                contentWidth: shotsRow.implicitWidth
+                contentHeight: height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                WheelHandler {
+                  enabled: shotsFlick.contentWidth > shotsFlick.width + 1
+                  acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                  onWheel: function(event) {
+                    var maxX = Math.max(0, shotsFlick.contentWidth - shotsFlick.width)
+                    if (maxX <= 0) {
+                      event.accepted = false
+                      return
+                    }
+                    var dx = event.pixelDelta.x !== 0
+                      ? event.pixelDelta.x
+                      : (event.pixelDelta.y !== 0
+                        ? event.pixelDelta.y
+                        : ((event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y) * 0.55))
+                    if (dx === 0) {
+                      event.accepted = false
+                      return
+                    }
+                    shotsFlick.contentX = Math.max(0, Math.min(maxX, shotsFlick.contentX - dx))
+                    event.accepted = true
+                  }
+                }
+
+                Row {
+                  id: shotsRow
+                  spacing: root.sp(6)
+
+                  Repeater {
+                    model: root.recentScreenshots
+                    delegate: Rectangle {
+                      id: shotTile
+                      required property var modelData
+                      readonly property bool isCurrent: modelData && modelData.path === root.imagePath
+                      width: root.sp(102)
+                      height: root.sp(74)
+                      radius: root.sp(6)
+                      color: isCurrent ? Util.alpha(Commons.Color.accent, 0.16) : (shotTileMouse.containsMouse ? root.surfaceHover : Util.alpha(Commons.Color.background, 0.45))
+                      border.width: 1
+                      border.color: isCurrent || shotTileMouse.containsMouse ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+                      clip: true
+
+                      Image {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: shotTileMeta.top
+                        anchors.margins: 2
+                        source: screenshotsDrawer.visible && modelData.path ? root.fileUrl(modelData.path, modelData.path === root.imagePath ? root.imageVersion : 0) : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize.width: 220
+                        sourceSize.height: 140
+                      }
+
+                      Rectangle {
+                        id: shotTileMeta
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: root.sp(18)
+                        color: Util.alpha(Commons.Color.background, 0.72)
+
+                        PlainText {
+                          anchors.fill: parent
+                          anchors.leftMargin: root.sp(4)
+                          anchors.rightMargin: root.sp(4)
+                          verticalAlignment: Text.AlignVCenter
+                          text: modelData.timeLabel || modelData.name || ""
+                          color: isCurrent ? Commons.Color.accent : root.dim
+                          font.family: root.face
+                          font.pixelSize: Math.max(8, root.fs(Style.font.caption) - 1)
+                          font.bold: isCurrent
+                          elide: Text.ElideRight
+                        }
+                      }
+
+                      MouseArea {
+                        id: shotTileMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: root.setHover(shotTile, containsMouse, modelData.name || "")
+                        onClicked: {
+                          root.clearHover()
+                          root.openPreviousScreenshot(modelData.path)
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // 1e. INLINE STICKY & SAVED PROMPTS DRAWER
+          Rectangle {
+            id: promptsDrawer
+            visible: !root.editing && root.promptsDrawerOpen
+            width: parent.width
+            height: visible ? (promptsDrawerCol.implicitHeight + root.sp(12)) : 0
+            radius: root.sp(8)
+            color: root.surface
+            border.width: 1
+            border.color: Util.alpha(root.line, 0.65)
+            clip: true
+
+            Column {
+              id: promptsDrawerCol
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: root.sp(6)
+              spacing: root.sp(6)
+
+              Item {
+                width: parent.width
+                height: root.sp(18)
+
+                PlainText {
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: "📌 " + root.t("stickyTitle")
+                  color: root.fg
+                  font.family: root.face
+                  font.pixelSize: root.fs(Style.font.caption)
+                  font.bold: true
+                }
+
+                NavButton {
+                  visible: root.stickyPrompt !== ""
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  icon: ""
+                  label: root.t("clear")
+                  onPressed: root.setStickyPrompt("")
+                }
+              }
+
+              Flow {
+                visible: root.customPrompts.length > 0
+                width: parent.width
+                spacing: root.sp(4)
+
+                Repeater {
+                  model: root.customPrompts
+                  delegate: Rectangle {
+                    required property string modelData
+                    readonly property bool isSticky: root.stickyPrompt === modelData
+                    width: Math.min(promptsDrawerCol.width, pDrawerRow.implicitWidth + root.sp(10))
+                    height: root.sp(22)
+                    radius: root.sp(5)
+                    color: isSticky ? Util.alpha(Commons.Color.accent, 0.18) : (pUseMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
+                    border.width: 1
+                    border.color: isSticky ? Commons.Color.accent : Util.alpha(root.fg, 0.10)
+
+                    Row {
+                      id: pDrawerRow
+                      anchors.centerIn: parent
+                      spacing: root.sp(4)
+
+                      PlainText {
+                        id: pStickIcon
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: isSticky ? "●" : "○"
+                        color: isSticky ? Commons.Color.accent : root.dim
+                        font.family: root.face
+                        font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                        MouseArea {
+                          anchors.fill: parent
+                          anchors.margins: -3
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: root.toggleStickyPrompt(modelData)
+                        }
+                      }
+
+                      PlainText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, Math.max(root.sp(40), promptsDrawerCol.width - root.sp(44)))
+                        text: modelData
+                        color: isSticky ? Commons.Color.accent : root.fg
+                        font.family: root.face
+                        font.pixelSize: root.fs(Style.font.caption)
+                        font.bold: isSticky
+                        elide: Text.ElideRight
+                      }
+
+                      PlainText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "×"
+                        color: pRmMouse.containsMouse ? Commons.Color.urgent : root.dim
+                        font.family: root.face
+                        font.pixelSize: root.fs(Style.font.caption)
+                        MouseArea {
+                          id: pRmMouse
+                          anchors.fill: parent
+                          anchors.margins: -3
+                          hoverEnabled: true
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: root.removeCustomPrompt(modelData)
+                        }
+                      }
+                    }
+
+                    MouseArea {
+                      id: pUseMouse
+                      anchors.left: parent.left
+                      anchors.leftMargin: root.sp(16)
+                      anchors.right: parent.right
+                      anchors.rightMargin: root.sp(16)
+                      anchors.top: parent.top
+                      anchors.bottom: parent.bottom
+                      hoverEnabled: true
+                      acceptedButtons: Qt.LeftButton | Qt.RightButton
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: function(mouse) {
+                        if (mouse.button === Qt.RightButton) {
+                          root.toggleStickyPrompt(modelData)
+                        } else {
+                          root.usePrompt(modelData)
+                          root.promptsDrawerOpen = false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+
+              // Quick add & stick input
+              Row {
+                width: parent.width
+                spacing: root.sp(5)
+
+                Rectangle {
+                  width: parent.width - addStickBtn.width - addSaveBtn.width - root.sp(10)
+                  height: root.sp(24)
+                  radius: root.sp(5)
+                  color: Util.alpha(Commons.Color.background, 0.45)
+                  border.width: 1
+                  border.color: newPromptField.activeFocus ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+
+                  PlainText {
+                    anchors.fill: parent
+                    anchors.leftMargin: root.sp(7)
+                    anchors.rightMargin: root.sp(7)
+                    verticalAlignment: Text.AlignVCenter
+                    visible: newPromptField.text.length === 0
+                    text: root.activeLang === "no" ? "Ny sticky eller lagret prompt…" : "New sticky or saved prompt…"
+                    color: root.dim
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+                    elide: Text.ElideRight
+                  }
+
+                  TextInput {
+                    id: newPromptField
+                    anchors.fill: parent
+                    anchors.leftMargin: root.sp(7)
+                    anchors.rightMargin: root.sp(7)
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: root.fg
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+                    clip: true
+                    selectByMouse: true
+                    onAccepted: {
+                      var t = String(text || "").replace(/^\s+|\s+$/g, "")
+                      if (t.length > 0) {
+                        root.setStickyPrompt(t)
+                        text = ""
+                      }
+                    }
+                    Keys.onEscapePressed: root.promptsDrawerOpen = false
+                  }
+                }
+
+                Rectangle {
+                  id: addStickBtn
+                  width: addStickLbl.implicitWidth + root.sp(10)
+                  height: root.sp(24)
+                  radius: root.sp(5)
+                  color: Commons.Color.accent
+
+                  PlainText {
+                    id: addStickLbl
+                    anchors.centerIn: parent
+                    text: "📌 " + root.t("stickyOn")
+                    color: Commons.Color.background
+                    font.family: root.face
+                    font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                    font.bold: true
+                  }
+
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                      var t = String(newPromptField.text || root.draft || "").replace(/^\s+|\s+$/g, "")
+                      if (t.length > 0) {
+                        root.setStickyPrompt(t)
+                        newPromptField.text = ""
+                      }
+                    }
+                  }
+                }
+
+                Rectangle {
+                  id: addSaveBtn
+                  width: addSaveLbl.implicitWidth + root.sp(10)
+                  height: root.sp(24)
+                  radius: root.sp(5)
+                  color: root.surfaceHover
+                  border.width: 1
+                  border.color: Util.alpha(root.fg, 0.14)
+
+                  PlainText {
+                    id: addSaveLbl
+                    anchors.centerIn: parent
+                    text: "+ " + root.t("save")
+                    color: root.fg
+                    font.family: root.face
+                    font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                  }
+
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                      var t = String(newPromptField.text || root.draft || "").replace(/^\s+|\s+$/g, "")
+                      if (t.length > 0) {
+                        root.addCustomPromptText(t)
+                        newPromptField.text = ""
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
 
@@ -3754,11 +4753,11 @@ Item {
           Rectangle {
             visible: !root.editing && root.historyDrawerOpen
             width: parent.width
-            height: visible ? (histCol.implicitHeight + Style.space(16)) : 0
-            radius: Style.space(9)
+            height: visible ? (histCol.implicitHeight + root.sp(12)) : 0
+            radius: root.sp(8)
             color: root.surface
             border.width: 1
-            border.color: root.line
+            border.color: Util.alpha(root.line, 0.65)
             clip: true
 
             Column {
@@ -3766,12 +4765,12 @@ Item {
               anchors.left: parent.left
               anchors.right: parent.right
               anchors.top: parent.top
-              anchors.margins: Style.space(8)
-              spacing: Style.space(6)
+              anchors.margins: root.sp(6)
+              spacing: root.sp(5)
 
               Item {
                 width: parent.width
-                height: Style.space(20)
+                height: root.sp(18)
 
                 PlainText {
                   anchors.left: parent.left
@@ -3779,7 +4778,7 @@ Item {
                   text: "🕘 " + root.t("historyTitle")
                   color: root.fg
                   font.family: root.face
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: root.fs(Style.font.caption)
                   font.bold: true
                 }
 
@@ -3787,9 +4786,9 @@ Item {
                   visible: root.sessionHistory.length > 0
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  width: clrHistLbl.implicitWidth + Style.space(12)
-                  height: Style.space(20)
-                  radius: Style.space(5)
+                  width: clrHistLbl.implicitWidth + root.sp(10)
+                  height: root.sp(18)
+                  radius: root.sp(4)
                   color: clrHistMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.2) : "transparent"
                   border.width: 1
                   border.color: clrHistMouse.containsMouse ? Commons.Color.urgent : root.line
@@ -3800,7 +4799,7 @@ Item {
                     text: root.t("clearHistory")
                     color: clrHistMouse.containsMouse ? Commons.Color.urgent : root.dim
                     font.family: root.face
-                    font.pixelSize: Math.max(9, Style.font.caption - 1)
+                    font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                   }
 
                   MouseArea {
@@ -3818,13 +4817,13 @@ Item {
                 text: root.t("historyEmpty")
                 color: root.dim
                 font.family: root.face
-                font.pixelSize: Style.font.caption
+                font.pixelSize: root.fs(Style.font.caption)
               }
 
               Flickable {
                 visible: root.sessionHistory.length > 0
                 width: parent.width
-                height: Math.min(Style.space(156), histListCol.implicitHeight)
+                height: Math.min(root.sp(144), histListCol.implicitHeight)
                 contentWidth: width
                 contentHeight: histListCol.implicitHeight
                 clip: true
@@ -3833,7 +4832,7 @@ Item {
                 Column {
                   id: histListCol
                   width: parent.width
-                  spacing: Style.space(4)
+                  spacing: root.sp(3)
 
                   Repeater {
                     model: root.sessionHistory
@@ -3841,8 +4840,8 @@ Item {
                       required property var modelData
                       readonly property bool isCurrent: modelData && modelData.id === root.currentSessionId
                       width: histListCol.width
-                      height: Style.space(32)
-                      radius: Style.space(6)
+                      height: root.sp(28)
+                      radius: root.sp(5)
                       color: isCurrent
                         ? Util.alpha(Commons.Color.accent, 0.16)
                         : (hRowMouse.containsMouse ? root.surfaceHover : Util.alpha(Commons.Color.background, 0.35))
@@ -3852,9 +4851,9 @@ Item {
                       Row {
                         id: histRowInner
                         anchors.fill: parent
-                        anchors.leftMargin: Style.space(8)
-                        anchors.rightMargin: Style.space(8)
-                        spacing: Style.space(8)
+                        anchors.leftMargin: root.sp(7)
+                        anchors.rightMargin: root.sp(7)
+                        spacing: root.sp(6)
                         clip: true
 
                         PlainText {
@@ -3863,28 +4862,28 @@ Item {
                           text: modelData.timeLabel || ""
                           color: Commons.Color.accent
                           font.family: root.face
-                          font.pixelSize: Math.max(9, Style.font.caption - 1)
+                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                           font.bold: true
                         }
 
                         PlainText {
                           anchors.verticalCenter: parent.verticalCenter
-                          width: Math.max(0, histRowInner.width - histTimeLbl.implicitWidth - histModelLbl.width - Style.space(16))
+                          width: Math.max(0, histRowInner.width - histTimeLbl.implicitWidth - histModelLbl.width - root.sp(12))
                           text: modelData.title || ""
                           color: root.fg
                           font.family: root.face
-                          font.pixelSize: Style.font.caption
+                          font.pixelSize: root.fs(Style.font.caption)
                           elide: Text.ElideRight
                         }
 
                         PlainText {
                           id: histModelLbl
                           anchors.verticalCenter: parent.verticalCenter
-                          width: Math.min(implicitWidth, Math.max(Style.space(48), histRowInner.width * 0.30))
+                          width: Math.min(implicitWidth, Math.max(root.sp(44), histRowInner.width * 0.30))
                           text: modelData.activeTurnModelLabel || ""
                           color: root.dim
                           font.family: root.face
-                          font.pixelSize: Math.max(9, Style.font.caption - 1)
+                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                           elide: Text.ElideRight
                         }
                       }
@@ -3931,7 +4930,7 @@ Item {
           }
         }
 
-        // MIDDLE SCROLLABLE CONTENT (Preview + Scan + Answer + Smart Tip + Prompt Chips)
+        // MIDDLE SCROLLABLE CONTENT (Preview + Chat Thread + Latest Answer)
         Flickable {
           id: middleScroll
           visible: !root.editing
@@ -3941,25 +4940,49 @@ Item {
           anchors.bottom: bottomSection.top
           anchors.leftMargin: root.pad
           anchors.rightMargin: root.pad
-          anchors.topMargin: Style.space(8)
-          anchors.bottomMargin: Style.space(4)
+          anchors.topMargin: root.sp(6)
+          anchors.bottomMargin: root.sp(4)
           contentWidth: width
           contentHeight: middleCol.implicitHeight
           clip: true
           boundsBehavior: Flickable.StopAtBounds
-          interactive: contentHeight > height + 2
+          interactive: false
+
+          WheelHandler {
+            id: middleWheel
+            enabled: middleScroll.contentHeight > middleScroll.height + 1
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(event) {
+              if ((event.modifiers & Qt.ControlModifier) !== 0) {
+                event.accepted = false
+                return
+              }
+              var maxY = Math.max(0, middleScroll.contentHeight - middleScroll.height)
+              if (maxY <= 0) {
+                event.accepted = false
+                return
+              }
+              var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y * 0.55)
+              if (dy === 0) {
+                event.accepted = false
+                return
+              }
+              middleScroll.contentY = Math.max(0, Math.min(maxY, middleScroll.contentY - dy))
+              event.accepted = true
+            }
+          }
 
           Column {
             id: middleCol
             width: middleScroll.width
-            spacing: Style.space(10)
+            spacing: root.sp(7)
             onImplicitHeightChanged: {
               if (root.chatHistory.length > 0 || root.stage === "analysing") {
                 Qt.callLater(root.scrollToBottom)
               }
             }
 
-            // 3. PREVIEW & DEDICATED INLINE ANNOTATION BAR (never covers screenshot, never jumps!)
+            // 3. PREVIEW & DEDICATED INLINE ANNOTATION BAR (autoscaled, never covers screenshot)
             Rectangle {
               id: frame
               width: parent.width
@@ -3968,39 +4991,39 @@ Item {
                 if (!visible) return 0
                 if (root.customPreviewHeight > 0) {
                   var maxH = root.fullscreen || root.effectiveDocked
-                    ? Math.max(Style.space(230), Math.floor(middleScroll.height - Style.space(64)))
-                    : Math.max(Style.space(320), Math.round(winRoot.height * 0.65))
-                  return Math.max(Style.space(160), Math.min(maxH, Math.round(root.customPreviewHeight)))
+                    ? Math.max(root.sp(200), Math.floor(middleScroll.height - root.sp(52)))
+                    : Math.max(root.sp(260), Math.round(winRoot.height * 0.60))
+                  return Math.max(root.sp(130), Math.min(maxH, Math.round(root.customPreviewHeight)))
                 }
                 if (root.fullscreen && dock.implicitHeight === 0) {
-                  return Math.max(Style.space(260), Math.floor(middleScroll.height - Style.space(16)))
+                  return Math.max(root.sp(240), Math.floor(middleScroll.height - root.sp(12)))
                 }
-                return Style.space(255)
+                return Math.max(root.sp(140), Math.min(root.sp(225), Math.round(winRoot.height * 0.22)))
               }
-              radius: Style.space(8)
-              color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.55)
+              radius: root.sp(7)
+              color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.48)
               border.width: 1
-              border.color: Util.alpha(root.fg, 0.08)
+              border.color: Util.alpha(root.fg, 0.06)
               clip: true
 
-              // Steady slim top bar for Zoom + Pan / Arrow / Box / Crop / Undo / Clear (wraps cleanly on narrow docked widths)
+              // Steady slim top bar for Zoom + Pan / Arrow / Box / Crop / Undo / Clear
               Rectangle {
                 id: annotBar
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
-                height: Math.max(Style.space(32), toolBarFlow.implicitHeight + Style.space(8))
+                height: Math.max(root.sp(26), toolBarFlow.implicitHeight + root.sp(6))
                 clip: true
-                color: Util.alpha(root.fg, 0.04)
+                color: Util.alpha(root.fg, 0.03)
 
                 Flow {
                   id: toolBarFlow
                   anchors.left: parent.left
                   anchors.right: parent.right
-                  anchors.leftMargin: Style.space(6)
-                  anchors.rightMargin: Style.space(6)
+                  anchors.leftMargin: root.sp(5)
+                  anchors.rightMargin: root.sp(5)
                   anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(4)
+                  spacing: root.sp(3)
 
                   NavButton {
                     icon: "−"
@@ -4335,7 +5358,7 @@ Item {
             id: dock
             visible: !root.editing
             width: parent.width
-            spacing: Style.space(8)
+            spacing: root.sp(6)
 
             // Past messages in the current screenshot conversation thread
             Repeater {
@@ -4353,22 +5376,37 @@ Item {
                   id: userBubble
                   visible: parent.isUser
                   anchors.right: parent.right
-                  width: Math.min(parent.width * 0.82, userMsgLbl.implicitWidth + Style.space(24))
-                  implicitHeight: userMsgLbl.implicitHeight + Style.space(16)
-                  radius: Style.space(10)
-                  color: Util.alpha(Commons.Color.accent, 0.16)
+                  width: Math.min(parent.width * 0.82, userMsgMeasure.implicitWidth + root.sp(18))
+                  implicitHeight: userMsgLbl.implicitHeight + root.sp(12)
+                  radius: root.sp(8)
+                  color: Util.alpha(Commons.Color.accent, 0.14)
                   border.width: 1
-                  border.color: Util.alpha(Commons.Color.accent, 0.45)
+                  border.color: Util.alpha(Commons.Color.accent, 0.38)
 
                   PlainText {
+                    id: userMsgMeasure
+                    visible: false
+                    text: modelData.text || ""
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.body)
+                  }
+
+                  TextEdit {
                     id: userMsgLbl
                     anchors.centerIn: parent
-                    width: Math.min(implicitWidth, dock.width * 0.82 - Style.space(24))
+                    width: Math.max(root.sp(16), parent.width - root.sp(18))
                     text: modelData.text || ""
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    selectByMouse: true
                     color: root.fg
+                    selectionColor: Commons.Color.accent
+                    selectedTextColor: Commons.Color.background
                     font.family: root.face
-                    font.pixelSize: Style.font.body
-                    wrapMode: Text.WordWrap
+                    font.pixelSize: root.fs(Style.font.body)
+                    wrapMode: TextEdit.WordWrap
+                    Keys.onEscapePressed: root.handleEscape()
+                    Keys.onPressed: function(event) { root.handleTextEditKey(event, userMsgLbl, false) }
                   }
                 }
 
@@ -4377,24 +5415,24 @@ Item {
                   id: shotBubble
                   visible: parent.isShot
                   anchors.right: parent.right
-                  width: Math.min(parent.width, shotBubbleRow.implicitWidth + Style.space(18))
-                  implicitHeight: Style.space(52)
-                  radius: Style.space(10)
+                  width: Math.min(parent.width, shotBubbleRow.implicitWidth + root.sp(14))
+                  implicitHeight: root.sp(44)
+                  radius: root.sp(8)
                   color: shotBubbleMouse.containsMouse ? root.surfaceHover : Util.alpha(Commons.Color.accent, 0.08)
                   border.width: 1
-                  border.color: shotBubbleMouse.containsMouse ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.35)
+                  border.color: shotBubbleMouse.containsMouse ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.32)
                   clip: true
 
                   Row {
                     id: shotBubbleRow
                     anchors.centerIn: parent
-                    spacing: Style.space(10)
+                    spacing: root.sp(8)
 
                     Rectangle {
-                      width: Style.space(56)
-                      height: Style.space(36)
+                      width: root.sp(48)
+                      height: root.sp(30)
                       anchors.verticalCenter: parent.verticalCenter
-                      radius: Style.space(5)
+                      radius: root.sp(4)
                       color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.65)
                       border.width: 1
                       border.color: Util.alpha(root.fg, 0.12)
@@ -4412,15 +5450,15 @@ Item {
 
                     Column {
                       anchors.verticalCenter: parent.verticalCenter
-                      spacing: Style.space(2)
-                      readonly property real maxTextW: Math.max(Style.space(80), dock.width - Style.space(96))
+                      spacing: root.sp(1)
+                      readonly property real maxTextW: Math.max(root.sp(72), dock.width - root.sp(84))
 
                       PlainText {
                         width: Math.min(implicitWidth, parent.maxTextW)
                         text: modelData.text || root.t("newShotAttached")
                         color: Commons.Color.accent
                         font.family: root.face
-                        font.pixelSize: Style.font.caption
+                        font.pixelSize: root.fs(Style.font.caption)
                         font.bold: true
                         elide: Text.ElideRight
                       }
@@ -4435,7 +5473,7 @@ Item {
                         elide: Text.ElideMiddle
                         color: root.dim
                         font.family: root.face
-                        font.pixelSize: Math.max(9, Style.font.caption - 1)
+                        font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                       }
                     }
                   }
@@ -4455,39 +5493,47 @@ Item {
                   }
                 }
 
-                // Left-aligned Past Assistant Turn Card
+                // Left-aligned Past Assistant Turn Card (Select/Save/Copy hidden behind message, pop up on click)
                 Rectangle {
                   id: pastAiCard
                   visible: !parent.isUser && !parent.isShot
+                  readonly property int turnIdx: parent.index
+                  readonly property bool actionsShown: root.revealedActionsTurn === turnIdx || (root.saveDrawerOpen && root.saveTargetTurn === turnIdx) || root.isTurnSelected(turnIdx) || root.copiedTurnIdx === turnIdx
                   width: parent.width
-                  implicitHeight: pastAiCol.implicitHeight + Style.space(16)
-                  radius: Style.space(10)
-                  color: root.isTurnSelected(parent.index) ? Util.alpha(Commons.Color.accent, 0.09) : Util.alpha(root.fg, 0.022)
-                  border.width: root.isTurnSelected(parent.index) ? 1.5 : 0
+                  implicitHeight: pastAiCol.implicitHeight + root.sp(12)
+                  radius: root.sp(8)
+                  color: root.isTurnSelected(turnIdx) ? Util.alpha(Commons.Color.accent, 0.09) : Util.alpha(root.fg, 0.018)
+                  border.width: root.isTurnSelected(turnIdx) ? 1.5 : 0
                   border.color: Commons.Color.accent
+
+                  MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.toggleMessageActions(pastAiCard.turnIdx)
+                  }
 
                   Column {
                     id: pastAiCol
-                    x: Style.space(12)
-                    y: Style.space(8)
-                    width: parent.width - Style.space(24)
-                    spacing: Style.space(6)
+                    x: root.sp(9)
+                    y: root.sp(6)
+                    width: parent.width - root.sp(18)
+                    spacing: root.sp(4)
 
                     Item {
                       id: pastAiHeaderRow
                       readonly property bool hasHandoff: (modelData.handoffFrom || "") !== ""
                       readonly property string handoffFullText: root.t("handoffFrom") + " " + (modelData.handoffFrom || "")
-                      readonly property bool handoffInline: hasHandoff && (pastAiModelLbl.implicitWidth + Style.space(6) + pastAiHandoffInline.implicitWidth) <= pastAiHeaderLeft.width
+                      readonly property bool handoffInline: hasHandoff && (pastAiModelLbl.implicitWidth + root.sp(5) + pastAiHandoffInline.implicitWidth) <= pastAiHeaderLeft.width
                       width: parent.width
-                      height: Style.space(22)
+                      height: root.sp(18)
 
                       Row {
                         id: pastAiHeaderLeft
                         anchors.left: parent.left
-                        anchors.right: pastAiHeaderRight.left
-                        anchors.rightMargin: Style.space(8)
+                        anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.space(6)
+                        spacing: root.sp(5)
                         clip: true
                         PlainText {
                           id: pastAiModelLbl
@@ -4496,7 +5542,7 @@ Item {
                           text: modelData.model || (root.producerName + " " + root.modelLabel)
                           color: root.dim
                           font.family: root.face
-                          font.pixelSize: Style.font.caption
+                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                           font.bold: true
                           elide: Text.ElideRight
                         }
@@ -4507,68 +5553,7 @@ Item {
                           text: "· " + pastAiHeaderRow.handoffFullText
                           color: Commons.Color.accent
                           font.family: root.face
-                          font.pixelSize: Math.max(9, Style.font.caption - 1)
-                        }
-                      }
-
-                      Row {
-                        id: pastAiHeaderRight
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.space(4)
-
-                        Rectangle {
-                          width: pSelLbl.implicitWidth + Style.space(8)
-                          height: Style.space(20)
-                          radius: Style.space(5)
-                          color: root.isTurnSelected(index)
-                            ? Util.alpha(Commons.Color.accent, 0.22)
-                            : (pSelMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                          border.width: 1
-                          border.color: root.isTurnSelected(index) ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
-
-                          PlainText {
-                            id: pSelLbl
-                            anchors.centerIn: parent
-                            text: root.isTurnSelected(index) ? root.t("selectedTurn") : root.t("selectTurn")
-                            color: root.isTurnSelected(index) ? Commons.Color.accent : root.dim
-                            font.family: root.face
-                            font.pixelSize: Math.max(9, Style.font.caption - 1)
-                          }
-                          MouseArea {
-                            id: pSelMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggleSelectTurn(index)
-                          }
-                        }
-
-                        Rectangle {
-                          width: pCpLbl.implicitWidth + Style.space(8)
-                          height: Style.space(20)
-                          radius: Style.space(5)
-                          color: root.copiedTurnIdx === index
-                            ? Util.alpha(root.colSuccess, 0.2)
-                            : (pCpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                          border.width: 1
-                          border.color: root.copiedTurnIdx === index ? root.colSuccess : Util.alpha(root.fg, 0.08)
-
-                          PlainText {
-                            id: pCpLbl
-                            anchors.centerIn: parent
-                            text: root.copiedTurnIdx === index ? root.t("copied") : root.t("copy")
-                            color: root.copiedTurnIdx === index ? root.colSuccess : root.fg
-                            font.family: root.face
-                            font.pixelSize: Math.max(9, Style.font.caption - 1)
-                          }
-                          MouseArea {
-                            id: pCpMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.copySingleTurn(modelData.text || "", index)
-                          }
+                          font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                         }
                       }
                     }
@@ -4579,7 +5564,7 @@ Item {
                       text: "↳ " + pastAiHeaderRow.handoffFullText
                       color: Commons.Color.accent
                       font.family: root.face
-                      font.pixelSize: Math.max(9, Style.font.caption - 1)
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                       wrapMode: Text.Wrap
                     }
 
@@ -4602,24 +5587,30 @@ Item {
                           selectionColor: Commons.Color.accent
                           selectedTextColor: Commons.Color.background
                           font.family: root.face
-                          font.pixelSize: Style.font.body
+                          font.pixelSize: root.fs(Style.font.body)
                           wrapMode: TextEdit.WordWrap
+                          Keys.onEscapePressed: root.handleEscape()
+                          Keys.onPressed: function(event) { root.handleTextEditKey(event, pastRichBlock, false) }
+                          TapHandler {
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: if (pastRichBlock.selectedText.length === 0) root.toggleMessageActions(pastAiCard.turnIdx)
+                          }
                         }
 
                         Rectangle {
                           id: pastCodeCard
                           visible: modelData.kind === "code"
                           width: parent.width
-                          implicitHeight: pastCodeText.implicitHeight + Style.space(14)
-                          radius: Style.space(7)
-                          color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.72)
+                          implicitHeight: pastCodeText.implicitHeight + root.sp(12)
+                          radius: root.sp(6)
+                          color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.65)
                           border.width: 1
-                          border.color: root.line
+                          border.color: Util.alpha(root.line, 0.7)
 
                           TextEdit {
                             id: pastCodeText
                             anchors.fill: parent
-                            anchors.margins: Style.space(7)
+                            anchors.margins: root.sp(6)
                             text: modelData.html || ""
                             textFormat: TextEdit.RichText
                             readOnly: true
@@ -4628,8 +5619,121 @@ Item {
                             selectionColor: Commons.Color.accent
                             selectedTextColor: Commons.Color.background
                             font.family: root.face
-                            font.pixelSize: Style.font.body
+                            font.pixelSize: root.fs(Style.font.body)
                             wrapMode: TextEdit.WordWrap
+                            Keys.onEscapePressed: root.handleEscape()
+                            Keys.onPressed: function(event) { root.handleTextEditKey(event, pastCodeText, false) }
+                            TapHandler {
+                              acceptedButtons: Qt.LeftButton
+                              onTapped: if (pastCodeText.selectedText.length === 0) root.toggleMessageActions(pastAiCard.turnIdx)
+                            }
+                          }
+                        }
+                      }
+                    }
+
+                    // Collapsible Select / Save / Copy action bar tucked inside the bottom of pastAiCard
+                    Item {
+                      id: pastActionsBar
+                      width: parent.width
+                      height: pastAiCard.actionsShown ? (pastActionsRow.implicitHeight + root.sp(6)) : 0
+                      opacity: pastAiCard.actionsShown ? 1 : 0
+                      visible: height > 0.5
+                      clip: true
+                      Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+                      Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+
+                      Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: 1
+                        color: Util.alpha(root.fg, 0.08)
+                      }
+
+                      Row {
+                        id: pastActionsRow
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        spacing: root.sp(4)
+
+                        Rectangle {
+                          width: pSelLbl.implicitWidth + root.sp(8)
+                          height: root.sp(19)
+                          radius: root.sp(4)
+                          color: root.isTurnSelected(index)
+                            ? Util.alpha(Commons.Color.accent, 0.22)
+                            : (pSelMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.04))
+                          border.width: 1
+                          border.color: root.isTurnSelected(index) ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+
+                          PlainText {
+                            id: pSelLbl
+                            anchors.centerIn: parent
+                            text: root.isTurnSelected(index) ? root.t("selectedTurn") : root.t("selectTurn")
+                            color: root.isTurnSelected(index) ? Commons.Color.accent : root.dim
+                            font.family: root.face
+                            font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                          }
+                          MouseArea {
+                            id: pSelMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.toggleSelectTurn(index)
+                          }
+                        }
+
+                        Rectangle {
+                          readonly property bool saveActive: root.saveDrawerOpen && root.saveTargetTurn === index
+                          width: pSaveLbl.implicitWidth + root.sp(8)
+                          height: root.sp(19)
+                          radius: root.sp(4)
+                          color: saveActive ? Util.alpha(Commons.Color.accent, 0.22) : (pSaveMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.04))
+                          border.width: 1
+                          border.color: (saveActive || pSaveMouse.containsMouse) ? Commons.Color.accent : Util.alpha(root.fg, 0.12)
+
+                          PlainText {
+                            id: pSaveLbl
+                            anchors.centerIn: parent
+                            text: root.t("save")
+                            color: (parent.saveActive || pSaveMouse.containsMouse) ? Commons.Color.accent : root.dim
+                            font.family: root.face
+                            font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                          }
+                          MouseArea {
+                            id: pSaveMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.openSaveDrawer(modelData.text || "", index)
+                          }
+                        }
+
+                        Rectangle {
+                          width: pCpLbl.implicitWidth + root.sp(8)
+                          height: root.sp(19)
+                          radius: root.sp(4)
+                          color: root.copiedTurnIdx === index
+                            ? Util.alpha(root.colSuccess, 0.2)
+                            : (pCpMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.04))
+                          border.width: 1
+                          border.color: root.copiedTurnIdx === index ? root.colSuccess : Util.alpha(root.fg, 0.12)
+
+                          PlainText {
+                            id: pCpLbl
+                            anchors.centerIn: parent
+                            text: root.copiedTurnIdx === index ? root.t("copied") : root.t("copy")
+                            color: root.copiedTurnIdx === index ? root.colSuccess : root.fg
+                            font.family: root.face
+                            font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                          }
+                          MouseArea {
+                            id: pCpMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.copySingleTurn(modelData.text || "", index)
                           }
                         }
                       }
@@ -4642,22 +5746,22 @@ Item {
             // Calm, minimal chat typing bubble (only shown before first streaming token arrives)
             Rectangle {
               visible: root.stage === "analysing" && root.answer === ""
-              width: typingRow.implicitWidth + Style.space(24)
-              height: visible ? Style.space(32) : 0
-              radius: Style.space(10)
-              color: Util.alpha(root.fg, 0.035)
+              width: typingRow.implicitWidth + root.sp(18)
+              height: visible ? root.sp(26) : 0
+              radius: root.sp(8)
+              color: Util.alpha(root.fg, 0.03)
 
               Row {
                 id: typingRow
                 anchors.centerIn: parent
-                spacing: Style.space(8)
+                spacing: root.sp(6)
 
                 PlainText {
                   anchors.verticalCenter: parent.verticalCenter
                   text: "•••"
                   color: Commons.Color.accent
                   font.family: root.face
-                  font.pixelSize: Style.font.body
+                  font.pixelSize: root.fs(Style.font.body)
                   font.bold: true
                   SequentialAnimation on opacity {
                     running: root.stage === "analysing" && root.answer === "" && !root.paused && Style.duration(100) > 0
@@ -4672,7 +5776,7 @@ Item {
                   text: root.paused ? root.t("paused") : (root.producerName + " " + root.modelLabel + " · " + root.t("thinking"))
                   color: root.dim
                   font.family: root.face
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: root.fs(Style.font.caption)
                 }
               }
             }
@@ -4680,9 +5784,9 @@ Item {
             Rectangle {
               width: parent.width
               visible: root.errorText !== ""
-              height: visible ? (errCol.implicitHeight + Style.space(20)) : 0
-              radius: Style.space(8)
-              color: Util.alpha(Commons.Color.urgent, 0.14)
+              height: visible ? (errCol.implicitHeight + root.sp(14)) : 0
+              radius: root.sp(7)
+              color: Util.alpha(Commons.Color.urgent, 0.12)
               border.width: 1
               border.color: Commons.Color.urgent
 
@@ -4691,26 +5795,26 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: Style.space(10)
-                spacing: Style.space(8)
+                anchors.margins: root.sp(7)
+                spacing: root.sp(6)
 
                 PlainText {
                   width: parent.width
                   text: (root.isQuotaError ? (root.activeLang === "no" ? "⚠ Kvote / kreditter oppbrukt: " : "⚠ Quota / credits reached: ") : "⚠ ") + root.errorText
                   color: Commons.Color.urgent
                   font.family: root.face
-                  font.pixelSize: Style.font.body
+                  font.pixelSize: root.fs(Style.font.body)
                   wrapMode: Text.WordWrap
                 }
 
                 Row {
                   visible: root.isQuotaError
-                  spacing: Style.space(8)
+                  spacing: root.sp(6)
 
                   Rectangle {
-                    width: qSwitchTxt.implicitWidth + Style.space(16)
-                    height: Style.space(26)
-                    radius: Style.space(6)
+                    width: qSwitchTxt.implicitWidth + root.sp(12)
+                    height: root.sp(22)
+                    radius: root.sp(5)
                     color: qSwitchMouse.containsMouse ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.22)
                     border.width: 1
                     border.color: Commons.Color.accent
@@ -4721,7 +5825,7 @@ Item {
                       text: "⚡ " + (root.activeLang === "no" ? "Bytt modell & prøv på nytt" : "Switch model & retry")
                       color: qSwitchMouse.containsMouse ? Commons.Color.background : root.fg
                       font.family: root.face
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.fs(Style.font.caption)
                       font.bold: true
                     }
 
@@ -4742,9 +5846,9 @@ Item {
                   }
 
                   Rectangle {
-                    width: qPickTxt.implicitWidth + Style.space(16)
-                    height: Style.space(26)
-                    radius: Style.space(6)
+                    width: qPickTxt.implicitWidth + root.sp(12)
+                    height: root.sp(22)
+                    radius: root.sp(5)
                     color: qPickMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.06)
                     border.width: 1
                     border.color: Util.alpha(root.fg, 0.2)
@@ -4755,7 +5859,7 @@ Item {
                       text: "⚙ " + (root.activeLang === "no" ? "Velg modell..." : "Choose model...")
                       color: root.fg
                       font.family: root.face
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: root.fs(Style.font.caption)
                     }
 
                     MouseArea {
@@ -4776,15 +5880,15 @@ Item {
             Rectangle {
               width: parent.width
               visible: root.showReason && (root.stage === "analysing" || root.reasoning !== "" || root.liveThink !== "")
-              height: visible ? liveReasonCol.implicitHeight + Style.space(20) : 0
-              radius: Style.space(10)
+              height: visible ? liveReasonCol.implicitHeight + root.sp(14) : 0
+              radius: root.sp(8)
               color: Util.alpha(root.colAnalysing, root.stage === "analysing" ? 0.08 : 0.05)
               border.width: 1
-              border.color: root.stage === "analysing" ? Util.alpha(root.colAnalysing, 0.55) : Util.alpha(root.line, 0.9)
+              border.color: root.stage === "analysing" ? Util.alpha(root.colAnalysing, 0.55) : Util.alpha(root.line, 0.85)
               clip: true
 
               Rectangle {
-                width: Style.space(3)
+                width: root.sp(3)
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
@@ -4793,35 +5897,36 @@ Item {
 
               Column {
                 id: liveReasonCol
-                x: Style.space(14)
-                y: Style.space(10)
-                width: parent.width - Style.space(24)
-                spacing: Style.space(6)
+                x: root.sp(11)
+                y: root.sp(7)
+                width: parent.width - root.sp(18)
+                spacing: root.sp(4)
 
                 Row {
                   width: parent.width
-                  spacing: Style.space(6)
+                  spacing: root.sp(5)
                   clip: true
                   PlainText {
                     id: liveReasonTitle
                     text: "∴ Visual Reasoning"
                     color: root.colAnalysing
                     font.family: root.face
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fs(Style.font.caption)
                     font.bold: true
                   }
                   PlainText {
                     visible: root.stage === "analysing"
-                    width: Math.max(0, parent.width - liveReasonTitle.implicitWidth - Style.space(6))
+                    width: Math.max(0, parent.width - liveReasonTitle.implicitWidth - root.sp(5))
                     text: root.streamStep !== "" ? ("· " + root.streamStep) : "· LIVE"
                     color: root.dim
                     font.family: root.face
-                    font.pixelSize: Style.font.caption
+                    font.pixelSize: root.fs(Style.font.caption)
                     elide: Text.ElideRight
                   }
                 }
 
                 TextEdit {
+                  id: reasonBlock
                   width: parent.width
                   visible: root.reasoning !== "" || root.liveThink !== ""
                   text: root.formatInlineHtml(root.reasoning !== "" ? root.reasoning : root.liveThink).replace(/\n/g, "<br/>")
@@ -4832,9 +5937,10 @@ Item {
                   selectionColor: Commons.Color.accent
                   selectedTextColor: Commons.Color.background
                   font.family: root.face
-                  font.pixelSize: Style.font.body
+                  font.pixelSize: root.fs(Style.font.body)
                   wrapMode: TextEdit.WordWrap
                   Keys.onEscapePressed: root.handleEscape()
+                  Keys.onPressed: function(event) { root.handleTextEditKey(event, reasonBlock, false) }
                 }
 
                 PlainText {
@@ -4843,46 +5949,54 @@ Item {
                   text: root.streamStep !== "" ? root.streamStep : (root.producerName + " " + root.modelLabel + root.t("inspecting"))
                   color: root.dim
                   font.family: root.face
-                  font.pixelSize: Style.font.bodySmall
+                  font.pixelSize: root.fs(Style.font.bodySmall)
                   font.italic: true
                   wrapMode: Text.WordWrap
                 }
               }
             }
 
-            // 5b. ANSWER AREA (clean, borderless chat flow unified with composer below)
+            // 5b. ANSWER AREA (lightweight card — Select/Save/Copy hidden behind message, pop up on click)
             Rectangle {
+              id: answerCard
+              readonly property bool actionsShown: root.revealedActionsTurn === 999999 || (root.saveDrawerOpen && root.saveTargetTurn === 999999) || root.isTurnSelected(999999) || root.copiedFeedback
               width: parent.width
               visible: root.answer !== ""
-              height: visible ? answerCol.implicitHeight + Style.space(16) : 0
-              radius: Style.space(10)
-              color: root.isTurnSelected(999999) ? Util.alpha(Commons.Color.accent, 0.09) : Util.alpha(root.fg, 0.025)
+              height: visible ? answerCol.implicitHeight + root.sp(12) : 0
+              radius: root.sp(8)
+              color: root.isTurnSelected(999999) ? Util.alpha(Commons.Color.accent, 0.09) : Util.alpha(root.fg, 0.018)
               border.width: root.isTurnSelected(999999) ? 1.5 : 0
               border.color: Commons.Color.accent
               clip: true
 
+              MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleMessageActions(999999)
+              }
+
               Column {
                 id: answerCol
-                x: Style.space(12)
-                y: Style.space(8)
-                width: parent.width - Style.space(24)
-                spacing: Style.space(4)
+                x: root.sp(9)
+                y: root.sp(6)
+                width: parent.width - root.sp(18)
+                spacing: root.sp(4)
 
                 Item {
                   id: ansHeaderRow
                   readonly property bool hasHandoff: root.handoffFromLabel !== ""
                   readonly property string handoffFullText: root.t("handoffFrom") + " " + root.handoffFromLabel
-                  readonly property bool handoffInline: hasHandoff && (ansModelLbl.implicitWidth + Style.space(6) + ansHandoffInline.implicitWidth) <= ansHeaderLeft.width
+                  readonly property bool handoffInline: hasHandoff && (ansModelLbl.implicitWidth + root.sp(5) + ansHandoffInline.implicitWidth) <= ansHeaderLeft.width
                   width: parent.width
-                  height: Style.space(24)
+                  height: root.sp(18)
 
                   Row {
                     id: ansHeaderLeft
                     anchors.left: parent.left
-                    anchors.right: ansHeaderRight.left
-                    anchors.rightMargin: Style.space(8)
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Style.space(6)
+                    spacing: root.sp(5)
                     clip: true
 
                     PlainText {
@@ -4892,7 +6006,7 @@ Item {
                       text: root.activeTurnModelLabel !== "" ? root.activeTurnModelLabel : (root.producerName + " " + root.modelLabel)
                       color: root.colSuccess
                       font.family: root.face
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                       font.bold: true
                       elide: Text.ElideRight
                     }
@@ -4903,41 +6017,7 @@ Item {
                       text: "· " + ansHeaderRow.handoffFullText
                       color: Commons.Color.accent
                       font.family: root.face
-                      font.pixelSize: Math.max(9, Style.font.caption - 1)
-                    }
-                  }
-
-                  Row {
-                    id: ansHeaderRight
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Style.space(4)
-
-                    NavButton {
-                      icon: ""
-                      label: root.isTurnSelected(999999) ? root.t("selectedTurn") : root.t("selectTurn")
-                      tip: root.t("tipSelectTurn")
-                      active: root.isTurnSelected(999999)
-                      customColor: Commons.Color.accent
-                      onPressed: root.toggleSelectTurn(999999)
-                    }
-
-                    NavButton {
-                      icon: ""
-                      label: (root.saveStatus === "ok" || root.saveStatus === "warn") ? root.t("saved") : root.t("save")
-                      tip: root.t("tipSave")
-                      active: root.saveDrawerOpen || root.saveStatus === "ok" || root.saveStatus === "warn"
-                      customColor: root.saveStatus === "ok" ? root.colSuccess : Commons.Color.accent
-                      onPressed: root.openSaveDrawer()
-                    }
-
-                    NavButton {
-                      icon: ""
-                      label: root.copiedFeedback ? root.t("copied") : root.t("copy")
-                      tip: root.t("tipCopy")
-                      active: root.copiedFeedback
-                      customColor: root.colSuccess
-                      onPressed: root.copyAnswer()
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                     }
                   }
                 }
@@ -4948,195 +6028,14 @@ Item {
                   text: "↳ " + ansHeaderRow.handoffFullText
                   color: Commons.Color.accent
                   font.family: root.face
-                  font.pixelSize: Math.max(9, Style.font.caption - 1)
+                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
                   wrapMode: Text.Wrap
-                }
-
-                // Inline Universal File Export Drawer (.txt, .md, .pdf, .html, .json, or any custom path)
-                Rectangle {
-                  id: saveDrawer
-                  visible: root.saveDrawerOpen
-                  width: parent.width
-                  height: visible ? saveDrawerCol.implicitHeight + Style.space(14) : 0
-                  radius: Style.space(8)
-                  color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.55)
-                  border.width: 1
-                  border.color: root.saveStatus === "err" ? Commons.Color.urgent : (root.saveStatus === "warn" ? Commons.Color.accent : (root.saveStatus === "ok" ? root.colSuccess : root.line))
-                  clip: true
-
-                  Column {
-                    id: saveDrawerCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Style.space(7)
-                    spacing: Style.space(6)
-
-                    Flow {
-                      width: parent.width
-                      spacing: Style.space(5)
-
-                      Repeater {
-                        model: [
-                          { label: "~/Documents", dir: "~/Documents" },
-                          { label: "~/Desktop",   dir: "~/Desktop" },
-                          { label: "~/Downloads", dir: "~/Downloads" },
-                          { label: "~/",          dir: "~" }
-                        ]
-                        delegate: Rectangle {
-                          required property var modelData
-                          width: dirChipLbl.implicitWidth + Style.space(12)
-                          height: Style.space(22)
-                          radius: Style.space(5)
-                          color: dirChipMouse.containsMouse ? root.surfaceHover : root.surface
-                          border.width: 1
-                          border.color: root.lastSaveDir === modelData.dir ? Commons.Color.accent : root.line
-
-                          PlainText {
-                            id: dirChipLbl
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            color: root.lastSaveDir === modelData.dir ? Commons.Color.accent : root.fg
-                            font.family: root.face
-                            font.pixelSize: Style.font.caption
-                          }
-                          MouseArea {
-                            id: dirChipMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.setSaveFolder(modelData.dir)
-                          }
-                        }
-                      }
-
-                      Rectangle {
-                        width: 1
-                        height: Style.space(20)
-                        color: root.line
-                        opacity: 0.65
-                      }
-
-                      Repeater {
-                        model: [".txt", ".md", ".pdf", ".html", ".json"]
-                        delegate: Rectangle {
-                          required property string modelData
-                          readonly property bool isCur: root.savePathText.toLowerCase().endsWith(modelData)
-                          width: extChipLbl.implicitWidth + Style.space(12)
-                          height: Style.space(22)
-                          radius: Style.space(5)
-                          color: isCur ? Util.alpha(Commons.Color.accent, 0.2) : (extChipMouse.containsMouse ? root.surfaceHover : root.surface)
-                          border.width: 1
-                          border.color: isCur ? Commons.Color.accent : root.line
-
-                          PlainText {
-                            id: extChipLbl
-                            anchors.centerIn: parent
-                            text: modelData
-                            color: isCur ? Commons.Color.accent : root.fg
-                            font.family: root.face
-                            font.pixelSize: Style.font.caption
-                            font.bold: isCur
-                          }
-                          MouseArea {
-                            id: extChipMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.setSaveExtension(modelData)
-                          }
-                        }
-                      }
-                    }
-
-                    Row {
-                      width: parent.width
-                      spacing: Style.space(6)
-
-                      Rectangle {
-                        width: parent.width - saveConfirmBtn.width - Style.space(6)
-                        height: Style.space(28)
-                        radius: Style.space(6)
-                        color: savePathInput.activeFocus ? Util.alpha(root.fg, 0.08) : root.surface
-                        border.width: 1
-                        border.color: savePathInput.activeFocus ? Commons.Color.accent : root.line
-
-                        PlainText {
-                          anchors.left: parent.left
-                          anchors.leftMargin: Style.space(8)
-                          anchors.right: parent.right
-                          anchors.rightMargin: Style.space(8)
-                          anchors.verticalCenter: parent.verticalCenter
-                          visible: savePathInput.text.length === 0
-                          text: root.t("savePathHint")
-                          color: root.dim
-                          font.family: root.face
-                          font.pixelSize: Style.font.caption
-                          elide: Text.ElideRight
-                        }
-
-                        TextInput {
-                          id: savePathInput
-                          anchors.fill: parent
-                          anchors.leftMargin: Style.space(8)
-                          anchors.rightMargin: Style.space(8)
-                          verticalAlignment: TextInput.AlignVCenter
-                          color: root.fg
-                          font.family: root.face
-                          font.pixelSize: Style.font.caption
-                          clip: true
-                          selectByMouse: true
-                          text: root.savePathText
-                          onTextEdited: root.savePathText = text
-                          onAccepted: root.runExportFile()
-                          Keys.onEscapePressed: root.saveDrawerOpen = false
-                        }
-                      }
-
-                      Rectangle {
-                        id: saveConfirmBtn
-                        width: saveConfirmLbl.implicitWidth + Style.space(16)
-                        height: Style.space(28)
-                        radius: Style.space(6)
-                        color: saveConfirmMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.12) : Commons.Color.accent
-
-                        PlainText {
-                          id: saveConfirmLbl
-                          anchors.centerIn: parent
-                          text: root.t("save") + " ↵"
-                          color: Commons.Color.background
-                          font.family: root.face
-                          font.pixelSize: Style.font.caption
-                          font.bold: true
-                        }
-
-                        MouseArea {
-                          id: saveConfirmMouse
-                          anchors.fill: parent
-                          hoverEnabled: true
-                          cursorShape: Qt.PointingHandCursor
-                          onClicked: root.runExportFile()
-                        }
-                      }
-                    }
-
-                    PlainText {
-                      visible: root.saveStatusMsg !== ""
-                      width: parent.width
-                      text: (root.saveStatus === "ok" ? "✓ " : "⚠ ") + root.saveStatusMsg
-                      color: root.saveStatus === "ok" ? root.colSuccess : (root.saveStatus === "warn" ? Commons.Color.accent : Commons.Color.urgent)
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                      wrapMode: root.saveStatus === "warn" ? Text.Wrap : Text.NoWrap
-                      elide: root.saveStatus === "warn" ? Text.ElideNone : Text.ElideMiddle
-                    }
-                  }
                 }
 
                 // Structured Markdown & Syntax-Highlighted Code Blocks (100% HTML-escaped)
                 Column {
                   width: parent.width
-                  spacing: Style.space(7)
+                  spacing: root.sp(5)
                   opacity: root.answerFade
                   Behavior on opacity { NumberAnimation { duration: Style.duration(200) } }
 
@@ -5148,7 +6047,7 @@ Item {
                       width: answerCol.width
                       height: modelData.kind === "code" ? codeCard.implicitHeight : richTextBlock.implicitHeight
 
-                      // Unified selectable RichText block (headings, paragraphs, bullets all selectable together!)
+                      // Unified selectable RichText block (click toggles Select/Save/Copy, drag selects text)
                       TextEdit {
                         id: richTextBlock
                         visible: modelData.kind !== "code"
@@ -5161,9 +6060,14 @@ Item {
                         selectionColor: Commons.Color.accent
                         selectedTextColor: Commons.Color.background
                         font.family: root.face
-                        font.pixelSize: Style.font.body
+                        font.pixelSize: root.fs(Style.font.body)
                         wrapMode: TextEdit.WordWrap
                         Keys.onEscapePressed: root.handleEscape()
+                        Keys.onPressed: function(event) { root.handleTextEditKey(event, richTextBlock, false) }
+                        TapHandler {
+                          acceptedButtons: Qt.LeftButton
+                          onTapped: if (richTextBlock.selectedText.length === 0) root.toggleMessageActions(999999)
+                        }
                       }
 
                       // Fenced Code Block with Syntax Highlighting + 1-click Copy button
@@ -5171,11 +6075,11 @@ Item {
                         id: codeCard
                         visible: modelData.kind === "code"
                         width: parent.width
-                        implicitHeight: codeCol.implicitHeight + Style.space(14)
-                        radius: Style.space(8)
+                        implicitHeight: codeCol.implicitHeight + root.sp(10)
+                        radius: root.sp(6)
                         color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.72)
                         border.width: 1
-                        border.color: root.line
+                        border.color: Util.alpha(root.line, 0.75)
                         clip: true
 
                         Column {
@@ -5183,12 +6087,12 @@ Item {
                           anchors.left: parent.left
                           anchors.right: parent.right
                           anchors.top: parent.top
-                          anchors.margins: Style.space(8)
-                          spacing: Style.space(6)
+                          anchors.margins: root.sp(6)
+                          spacing: root.sp(4)
 
                           Item {
                             width: parent.width
-                            height: Style.space(20)
+                            height: root.sp(18)
 
                             PlainText {
                               anchors.left: parent.left
@@ -5196,16 +6100,16 @@ Item {
                               text: modelData.lang !== "" ? modelData.lang : "Code"
                               color: root.dim
                               font.family: root.face
-                              font.pixelSize: Style.font.caption
+                              font.pixelSize: root.fs(Style.font.caption)
                               font.bold: true
                             }
 
                             Rectangle {
                               anchors.right: parent.right
                               anchors.verticalCenter: parent.verticalCenter
-                              width: cpCodeLbl.implicitWidth + Style.space(10)
-                              height: Style.space(22)
-                              radius: Style.space(5)
+                              width: cpCodeLbl.implicitWidth + root.sp(8)
+                              height: root.sp(18)
+                              radius: root.sp(4)
                               color: cpCodeMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025)
                               border.width: 1
                               border.color: root.copiedBlockIdx === index ? root.colSuccess : Util.alpha(root.fg, 0.08)
@@ -5216,7 +6120,7 @@ Item {
                                 text: root.copiedBlockIdx === index ? root.t("copied") : root.t("copy")
                                 color: root.copiedBlockIdx === index ? root.colSuccess : root.fg
                                 font.family: root.face
-                                font.pixelSize: Style.font.caption
+                                font.pixelSize: root.fs(Style.font.caption)
                               }
 
                               MouseArea {
@@ -5232,6 +6136,7 @@ Item {
                           Rectangle { width: parent.width; height: 1; color: root.line; opacity: 0.45 }
 
                           TextEdit {
+                            id: activeCodeText
                             width: parent.width
                             text: modelData.html
                             textFormat: TextEdit.RichText
@@ -5241,95 +6146,145 @@ Item {
                             selectionColor: Commons.Color.accent
                             selectedTextColor: Commons.Color.background
                             font.family: root.face
-                            font.pixelSize: Style.font.body
+                            font.pixelSize: root.fs(Style.font.body)
                             wrapMode: TextEdit.WordWrap
                             Keys.onEscapePressed: root.handleEscape()
+                            Keys.onPressed: function(event) { root.handleTextEditKey(event, activeCodeText, false) }
+                            TapHandler {
+                              acceptedButtons: Qt.LeftButton
+                              onTapped: if (activeCodeText.selectedText.length === 0) root.toggleMessageActions(999999)
+                            }
                           }
                         }
                       }
                     }
                   }
                 }
-              }
-            }
 
-            // 5b. SMART MODEL RECOMMENDATION BANNER
-            Rectangle {
-              id: recBanner
-              visible: root.recommendedModelIdx >= 0 && root.recommendedModelIdx < root.modelChoices.length
-              width: parent.width
-              height: visible ? Style.space(32) : 0
-              radius: Style.space(8)
-              color: recMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.2) : Util.alpha(Commons.Color.accent, 0.11)
-              border.width: 1
-              border.color: Util.alpha(Commons.Color.accent, 0.55)
-              Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+                // Subtle 1-line specialist model hint inside answer card (no loud warning box; click switches model only)
+                Item {
+                  id: specialistHintRow
+                  readonly property var hintChoice: (root.hintModelIdx >= 0 && root.hintModelIdx < root.modelChoices.length) ? root.modelChoices[root.hintModelIdx] : null
+                  visible: hintChoice !== null && !root.hintDismissed && root.stage !== "analysing" && hintChoice.id !== root.model
+                  width: parent.width
+                  height: visible ? root.sp(18) : 0
 
-              Row {
-                id: recLeftRow
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(12)
-                anchors.right: recDismissBtn.left
-                anchors.rightMargin: Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.space(6)
-                clip: true
+                  Row {
+                    anchors.left: parent.left
+                    anchors.right: hintDismissBtn.left
+                    anchors.rightMargin: root.sp(6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.sp(5)
+                    clip: true
 
-                PlainText {
-                  id: recSparkle
-                  text: "✦"
-                  color: root.colAnalysing
-                  font.family: root.face
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                }
-                PlainText {
-                  width: Math.max(0, recLeftRow.width - recSparkle.implicitWidth - Style.space(6))
-                  text: root.recommendedCategoryLabel() + " — " + root.t("recSwitchTo") + " " + (root.recommendedModelIdx >= 0 ? (root.modelChoices[root.recommendedModelIdx].vendor + " " + root.modelChoices[root.recommendedModelIdx].label) : "")
-                  color: root.strongText
-                  font.family: root.face
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                  elide: Text.ElideRight
-                }
-              }
+                    PlainText {
+                      id: specialistHintLbl
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Math.min(implicitWidth, Math.max(root.sp(40), parent.width - specialistSwitchLbl.implicitWidth - root.sp(8)))
+                      text: specialistHintRow.hintChoice
+                        ? ("✦ " + specialistHintRow.hintChoice.vendor + " " + specialistHintRow.hintChoice.label + " " + root.specialistHintReason(root.hintCategory))
+                        : ""
+                      color: Util.alpha(root.dim, 0.85)
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                      elide: Text.ElideRight
+                    }
 
-              PlainText {
-                id: recDismissBtn
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(10)
-                anchors.verticalCenter: parent.verticalCenter
-                text: "×"
-                color: recDismissMouse.containsMouse ? Commons.Color.urgent : root.dim
-                font.family: root.face
-                font.pixelSize: Style.font.body
-                font.bold: true
-                MouseArea {
-                  id: recDismissMouse
-                  anchors.fill: parent
-                  anchors.margins: -6
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    root.recommendedModelIdx = -1
-                    root.recommendedCategory = ""
+                    PlainText {
+                      id: specialistSwitchLbl
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: "· " + root.t("hintSwitch")
+                      color: specialistSwitchMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.15) : Commons.Color.accent
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                      font.bold: true
+
+                      MouseArea {
+                        id: specialistSwitchMouse
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                          if (root.hintModelIdx >= 0 && root.hintModelIdx < root.modelChoices.length) {
+                            root.pickModelAt(root.hintModelIdx)
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  PlainText {
+                    id: hintDismissBtn
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "×"
+                    color: hintDismissMouse.containsMouse ? root.fg : Util.alpha(root.dim, 0.6)
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+
+                    MouseArea {
+                      id: hintDismissMouse
+                      anchors.fill: parent
+                      anchors.margins: -4
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.hintDismissed = true
+                    }
                   }
                 }
-              }
 
-              MouseArea {
-                id: recMouse
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: parent.width - Style.space(28)
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onContainsMouseChanged: root.setHover(recBanner, containsMouse, root.t("tipRecModel"))
-                onClicked: {
-                  root.clearHover()
-                  if (root.recommendedModelIdx >= 0) {
-                    root.pickModelAt(root.recommendedModelIdx)
+                // Collapsible Select / Save / Copy action bar tucked inside the bottom of answerCard (revealed on click)
+                Item {
+                  id: answerActionsBar
+                  width: parent.width
+                  height: answerCard.actionsShown ? (answerActionsRow.implicitHeight + root.sp(6)) : 0
+                  opacity: answerCard.actionsShown ? 1 : 0
+                  visible: height > 0.5
+                  clip: true
+                  Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+                  Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+
+                  Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 1
+                    color: Util.alpha(root.fg, 0.08)
+                  }
+
+                  Row {
+                    id: answerActionsRow
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    spacing: root.sp(4)
+
+                    NavButton {
+                      icon: ""
+                      label: root.isTurnSelected(999999) ? root.t("selectedTurn") : root.t("selectTurn")
+                      tip: root.t("tipSelectTurn")
+                      active: root.isTurnSelected(999999)
+                      customColor: Commons.Color.accent
+                      onPressed: root.toggleSelectTurn(999999)
+                    }
+
+                    NavButton {
+                      icon: ""
+                      label: (root.saveTargetTurn === 999999 && (root.saveStatus === "ok" || root.saveStatus === "warn")) ? root.t("saved") : root.t("save")
+                      tip: root.t("tipSave")
+                      active: (root.saveDrawerOpen && root.saveTargetTurn === 999999) || (root.saveTargetTurn === 999999 && (root.saveStatus === "ok" || root.saveStatus === "warn"))
+                      customColor: root.saveStatus === "ok" ? root.colSuccess : Commons.Color.accent
+                      onPressed: root.openSaveDrawer("", 999999)
+                    }
+
+                    NavButton {
+                      icon: ""
+                      label: root.copiedFeedback ? root.t("copied") : root.t("copy")
+                      tip: root.t("tipCopy")
+                      active: root.copiedFeedback
+                      customColor: root.colSuccess
+                      onPressed: root.copyAnswer()
+                    }
                   }
                 }
               }
@@ -5338,7 +6293,7 @@ Item {
         }
         }
 
-        // BOTTOM COMPOSER SECTION (Input Bar + Footer — pinned cleanly to bottom when docked!)
+        // BOTTOM COMPOSER SECTION (Optional Save Drawer + Slim Input Bar with gray inline auto-suggestions + ultra-compact footer)
         Column {
           id: bottomSection
           visible: !root.editing
@@ -5348,41 +6303,246 @@ Item {
           anchors.leftMargin: root.pad
           anchors.rightMargin: root.pad
           anchors.bottomMargin: root.pad
-          spacing: Style.space(8)
+          spacing: root.sp(5)
 
-          // 7. INPUT BAR (cleanly paired with chat answer above)
+          // Inline Universal File Export Drawer (.txt, .md, .pdf, .html, .json, or any custom path)
+          Rectangle {
+            id: saveDrawer
+            visible: root.saveDrawerOpen
+            width: parent.width
+            height: visible ? saveDrawerCol.implicitHeight + root.sp(12) : 0
+            radius: root.sp(7)
+            color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.65)
+            border.width: 1
+            border.color: root.saveStatus === "err" ? Commons.Color.urgent : (root.saveStatus === "warn" ? Commons.Color.accent : (root.saveStatus === "ok" ? root.colSuccess : root.line))
+            clip: true
+
+            Column {
+              id: saveDrawerCol
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: root.sp(6)
+              spacing: root.sp(5)
+
+              Flow {
+                width: parent.width
+                spacing: root.sp(4)
+
+                Repeater {
+                  model: [
+                    { label: "~/Documents", dir: "~/Documents" },
+                    { label: "~/Desktop",   dir: "~/Desktop" },
+                    { label: "~/Downloads", dir: "~/Downloads" },
+                    { label: "~/",          dir: "~" }
+                  ]
+                  delegate: Rectangle {
+                    required property var modelData
+                    width: dirChipLbl.implicitWidth + root.sp(10)
+                    height: root.sp(20)
+                    radius: root.sp(4)
+                    color: dirChipMouse.containsMouse ? root.surfaceHover : root.surface
+                    border.width: 1
+                    border.color: root.lastSaveDir === modelData.dir ? Commons.Color.accent : root.line
+
+                    PlainText {
+                      id: dirChipLbl
+                      anchors.centerIn: parent
+                      text: modelData.label
+                      color: root.lastSaveDir === modelData.dir ? Commons.Color.accent : root.fg
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                    }
+                    MouseArea {
+                      id: dirChipMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.setSaveFolder(modelData.dir)
+                    }
+                  }
+                }
+
+                Rectangle {
+                  width: 1
+                  height: root.sp(18)
+                  color: root.line
+                  opacity: 0.65
+                }
+
+                Repeater {
+                  model: [".txt", ".md", ".pdf", ".html", ".json"]
+                  delegate: Rectangle {
+                    required property string modelData
+                    readonly property bool isCur: root.savePathText.toLowerCase().endsWith(modelData)
+                    width: extChipLbl.implicitWidth + root.sp(10)
+                    height: root.sp(20)
+                    radius: root.sp(4)
+                    color: isCur ? Util.alpha(Commons.Color.accent, 0.2) : (extChipMouse.containsMouse ? root.surfaceHover : root.surface)
+                    border.width: 1
+                    border.color: isCur ? Commons.Color.accent : root.line
+
+                    PlainText {
+                      id: extChipLbl
+                      anchors.centerIn: parent
+                      text: modelData
+                      color: isCur ? Commons.Color.accent : root.fg
+                      font.family: root.face
+                      font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                      font.bold: isCur
+                    }
+                    MouseArea {
+                      id: extChipMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.setSaveExtension(modelData)
+                    }
+                  }
+                }
+              }
+
+              Row {
+                width: parent.width
+                spacing: root.sp(5)
+
+                Rectangle {
+                  width: parent.width - saveConfirmBtn.width - root.sp(5)
+                  height: root.sp(24)
+                  radius: root.sp(5)
+                  color: savePathInput.activeFocus ? Util.alpha(root.fg, 0.08) : root.surface
+                  border.width: 1
+                  border.color: savePathInput.activeFocus ? Commons.Color.accent : root.line
+
+                  PlainText {
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.sp(7)
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.sp(7)
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: savePathInput.text.length === 0
+                    text: root.t("savePathHint")
+                    color: root.dim
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+                    elide: Text.ElideRight
+                  }
+
+                  TextInput {
+                    id: savePathInput
+                    anchors.fill: parent
+                    anchors.leftMargin: root.sp(7)
+                    anchors.rightMargin: root.sp(7)
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: root.fg
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+                    clip: true
+                    selectByMouse: true
+                    text: root.savePathText
+                    onTextEdited: root.savePathText = text
+                    onAccepted: root.runExportFile()
+                    Keys.onEscapePressed: {
+                      root.saveDrawerOpen = false
+                      root.saveTargetTurn = -2
+                      root.saveTargetText = ""
+                    }
+                  }
+                }
+
+                Rectangle {
+                  id: saveConfirmBtn
+                  width: saveConfirmLbl.implicitWidth + root.sp(14)
+                  height: root.sp(24)
+                  radius: root.sp(5)
+                  color: saveConfirmMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.12) : Commons.Color.accent
+
+                  PlainText {
+                    id: saveConfirmLbl
+                    anchors.centerIn: parent
+                    text: root.t("save") + " ↵"
+                    color: Commons.Color.background
+                    font.family: root.face
+                    font.pixelSize: root.fs(Style.font.caption)
+                    font.bold: true
+                  }
+
+                  MouseArea {
+                    id: saveConfirmMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.runExportFile()
+                  }
+                }
+              }
+
+              PlainText {
+                visible: root.saveStatusMsg !== ""
+                width: parent.width
+                text: (root.saveStatus === "ok" ? "✓ " : "⚠ ") + root.saveStatusMsg
+                color: root.saveStatus === "ok" ? root.colSuccess : (root.saveStatus === "warn" ? Commons.Color.accent : Commons.Color.urgent)
+                font.family: root.face
+                font.pixelSize: root.fs(Style.font.caption)
+                wrapMode: root.saveStatus === "warn" ? Text.Wrap : Text.NoWrap
+                elide: root.saveStatus === "warn" ? Text.ElideNone : Text.ElideMiddle
+              }
+            }
+          }
+
+          // 7. SLIM INPUT BAR WITH GRAY INLINE AUTO-SUGGESTIONS (Tab to accept, ↑↓ to cycle, Enter to send)
           Rectangle {
             id: inputBar
             width: parent.width
-            height: Style.space(42)
-            radius: Style.space(10)
-            color: draftInput.activeFocus ? Util.alpha(root.fg, 0.06) : Util.alpha(root.fg, 0.03)
+            height: root.sp(36)
+            radius: root.sp(8)
+            color: draftInput.activeFocus ? Util.alpha(root.fg, 0.055) : Util.alpha(root.fg, 0.025)
             border.width: draftInput.activeFocus ? 1.2 : 1
-            border.color: draftInput.activeFocus ? Commons.Color.accent : Util.alpha(root.line, 0.4)
+            border.color: draftInput.activeFocus ? Commons.Color.accent : Util.alpha(root.line, 0.35)
 
             PlainText {
               id: promptIcon
               anchors.left: parent.left
-              anchors.leftMargin: Style.space(14)
+              anchors.leftMargin: root.sp(10)
               anchors.verticalCenter: parent.verticalCenter
               text: "❯"
               color: draftInput.activeFocus ? Commons.Color.accent : root.dim
               font.family: root.face
-              font.pixelSize: Style.font.body
+              font.pixelSize: root.fs(Style.font.body)
               font.bold: true
             }
 
+            // Gray inline suggestion / placeholder when input is empty
             PlainText {
+              id: emptyGhostText
               anchors.left: promptIcon.right
-              anchors.leftMargin: Style.space(10)
+              anchors.leftMargin: root.sp(8)
               anchors.right: inputActions.left
-              anchors.rightMargin: Style.space(8)
+              anchors.rightMargin: root.sp(6)
               anchors.verticalCenter: parent.verticalCenter
-              visible: draftInput.text.length === 0 && !root.userTyped && root.answer === ""
-              text: root.t("placeholder")
-              color: root.dim
+              visible: draftInput.text.length === 0
+              text: root.showingStickyPlaceholder
+                ? ("📌 " + root.stickyPrompt)
+                : (root.activeGhostSuggestion !== "" ? root.activeGhostSuggestion : root.t("placeholder"))
+              color: Util.alpha(root.dim, 0.68)
               font.family: root.face
-              font.pixelSize: Style.font.body
+              font.pixelSize: root.fs(Style.font.body)
+              elide: Text.ElideRight
+            }
+
+            // Gray inline autocomplete suffix aligned via reactive TextInput contentWidth
+            PlainText {
+              id: suffixGhostText
+              anchors.left: draftInput.left
+              anchors.leftMargin: Math.ceil(draftInput.contentWidth)
+              anchors.right: inputActions.left
+              anchors.rightMargin: root.sp(6)
+              anchors.verticalCenter: parent.verticalCenter
+              visible: draftInput.text.length > 0 && root.matchingGhostSuffix !== "" && draftInput.contentWidth < draftInput.width
+              text: root.matchingGhostSuffix
+              color: Util.alpha(root.dim, 0.58)
+              font.family: root.face
+              font.pixelSize: root.fs(Style.font.body)
               elide: Text.ElideRight
             }
 
@@ -5392,12 +6552,12 @@ Item {
               anchors.right: inputActions.left
               anchors.top: parent.top
               anchors.bottom: parent.bottom
-              anchors.leftMargin: Style.space(10)
-              anchors.rightMargin: Style.space(8)
+              anchors.leftMargin: root.sp(8)
+              anchors.rightMargin: root.sp(6)
               verticalAlignment: TextInput.AlignVCenter
               color: root.fg
               font.family: root.face
-              font.pixelSize: Style.font.body
+              font.pixelSize: root.fs(Style.font.body)
               clip: true
               selectByMouse: true
               text: root.draft
@@ -5407,20 +6567,83 @@ Item {
               }
               onAccepted: root.sendDraft()
               Keys.onEscapePressed: root.handleEscape()
+              Keys.onTabPressed: function(event) {
+                root.acceptGhostSuggestion()
+                event.accepted = true
+              }
+              Keys.onUpPressed: function(event) {
+                if (draftInput.text.length === 0 && !root.showingStickyPlaceholder && root.inlineSuggestions.length > 1) {
+                  root.cycleSuggestion(-1)
+                  event.accepted = true
+                }
+              }
+              Keys.onDownPressed: function(event) {
+                if (draftInput.text.length === 0 && !root.showingStickyPlaceholder && root.inlineSuggestions.length > 1) {
+                  root.cycleSuggestion(1)
+                  event.accepted = true
+                }
+              }
+              Keys.onRightPressed: function(event) {
+                if (draftInput.cursorPosition === draftInput.text.length && (root.matchingGhostSuffix !== "" || (draftInput.text.length === 0 && !root.showingStickyPlaceholder && root.activeGhostSuggestion !== ""))) {
+                  if (root.acceptGhostSuggestion()) event.accepted = true
+                }
+              }
+              Keys.onPressed: function(event) { root.handleTextEditKey(event, draftInput, true) }
             }
 
             Row {
               id: inputActions
               anchors.right: parent.right
-              anchors.rightMargin: Style.space(6)
+              anchors.rightMargin: root.sp(5)
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(6)
+              spacing: root.sp(4)
+
+              // Compact ghost suggestion cycle pill inside input bar (saves all vertical space below!)
+              Rectangle {
+                id: ghostCycleBtn
+                visible: root.draft.length === 0 && !root.showingStickyPlaceholder && root.inlineSuggestions.length > 0 && root.stage !== "analysing"
+                width: ghostCycleLbl.implicitWidth + root.sp(8)
+                height: root.sp(19)
+                anchors.verticalCenter: parent.verticalCenter
+                radius: root.sp(4)
+                color: ghostCycleMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.03)
+                border.width: 1
+                border.color: ghostCycleMouse.containsMouse ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
+
+                PlainText {
+                  id: ghostCycleLbl
+                  anchors.centerIn: parent
+                  text: root.inlineSuggestions.length > 1
+                    ? ("Tab · " + ((((root.suggestionIdx % root.inlineSuggestions.length) + root.inlineSuggestions.length) % root.inlineSuggestions.length) + 1) + "/" + root.inlineSuggestions.length)
+                    : "Tab"
+                  color: ghostCycleMouse.containsMouse ? Commons.Color.accent : root.dim
+                  font.family: root.face
+                  font.pixelSize: Math.max(8, root.fs(Style.font.caption) - 1)
+                }
+
+                MouseArea {
+                  id: ghostCycleMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  acceptedButtons: Qt.LeftButton | Qt.RightButton
+                  cursorShape: Qt.PointingHandCursor
+                  onContainsMouseChanged: root.setHover(ghostCycleBtn, containsMouse, root.t("tipGhostCycle"))
+                  onClicked: function(mouse) {
+                    root.tooltipShown = false
+                    if (mouse.button === Qt.RightButton || root.inlineSuggestions.length === 1) {
+                      root.acceptGhostSuggestion()
+                    } else {
+                      root.cycleSuggestion(1)
+                    }
+                  }
+                }
+              }
 
               Rectangle {
                 id: clearInputBtn
                 visible: root.draft.length > 0
-                width: Style.space(24)
-                height: Style.space(24)
+                width: root.sp(20)
+                height: root.sp(20)
                 anchors.verticalCenter: parent.verticalCenter
                 radius: width / 2
                 color: clearInputMouse.containsMouse ? root.surfaceHover : "transparent"
@@ -5430,7 +6653,7 @@ Item {
                   text: "✕"
                   color: root.dim
                   font.family: root.face
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: root.fs(Style.font.caption)
                 }
 
                 MouseArea {
@@ -5461,26 +6684,24 @@ Item {
               Rectangle {
                 id: inChatCaptureBtn
                 visible: root.stage !== "analysing"
-                width: Style.space(24)
-                height: Style.space(24)
+                width: root.sp(21)
+                height: root.sp(21)
                 anchors.verticalCenter: parent.verticalCenter
-                radius: Style.space(6)
+                radius: root.sp(5)
                 color: inChatCapMouse.containsMouse
                   ? root.surfaceHover
-                  : (root.pendingNewShot ? Util.alpha(Commons.Color.accent, 0.14) : Util.alpha(root.fg, 0.025))
-                border.width: 1
-                border.color: inChatCapMouse.containsMouse || root.pendingNewShot
-                  ? Commons.Color.accent
-                  : Util.alpha(root.fg, 0.08)
+                  : (root.pendingNewShot ? Util.alpha(Commons.Color.accent, 0.14) : "transparent")
+                border.width: (inChatCapMouse.containsMouse || root.pendingNewShot) ? 1 : 0
+                border.color: Commons.Color.accent
 
                 Behavior on color { ColorAnimation { duration: Style.duration(120) } }
                 Behavior on border.color { ColorAnimation { duration: Style.duration(120) } }
 
                 EyeMark {
                   anchors.centerIn: parent
-                  width: Style.space(15)
-                  height: Style.space(15)
-                  color: inChatCapMouse.containsMouse || root.pendingNewShot ? Commons.Color.accent : root.fg
+                  width: root.sp(13)
+                  height: root.sp(13)
+                  color: inChatCapMouse.containsMouse || root.pendingNewShot ? Commons.Color.accent : root.dim
                   accentColor: Commons.Color.accent
                   active: inChatCapMouse.containsMouse || root.pendingNewShot
                 }
@@ -5498,27 +6719,16 @@ Item {
                 }
               }
 
-              NavButton {
-                visible: root.stage !== "analysing" && !root.compactChatMode
-                anchors.verticalCenter: parent.verticalCenter
-                icon: ""
-                label: root.t("pin")
-                tip: root.t("tipPin")
-                active: root.draft.replace(/^\s+|\s+$/g, "").length > 0
-                customColor: root.colSuccess
-                onPressed: root.addCustomPrompt()
-              }
-
               Rectangle {
                 id: sendBtn
-                readonly property bool canSend: (root.draft.replace(/^\s+|\s+$/g, "").length > 0 || root.pendingNewShot || root.pendingEditedShot || root.marks.length > 0 || root.cropNorm !== null) && root.imagePath !== "" && !cropProc.running
-                width: sendLbl.implicitWidth + Style.space(12)
-                height: Style.space(24)
+                readonly property bool canSend: (root.draft.replace(/^\s+|\s+$/g, "").length > 0 || root.stickyPrompt !== "" || root.activeGhostSuggestion !== "" || root.pendingNewShot || root.pendingEditedShot || root.marks.length > 0 || root.cropNorm !== null) && root.imagePath !== "" && !cropProc.running
+                width: sendLbl.implicitWidth + root.sp(10)
+                height: root.sp(21)
                 anchors.verticalCenter: parent.verticalCenter
-                radius: Style.space(6)
-                color: canSend ? (sendMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.15) : Commons.Color.accent) : Util.alpha(root.fg, 0.025)
-                border.width: 1
-                border.color: canSend ? Commons.Color.accent : Util.alpha(root.fg, 0.08)
+                radius: root.sp(5)
+                color: canSend ? (sendMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.15) : Commons.Color.accent) : Util.alpha(root.fg, 0.03)
+                border.width: canSend ? 0 : 1
+                border.color: Util.alpha(root.fg, 0.08)
 
                 PlainText {
                   id: sendLbl
@@ -5526,7 +6736,7 @@ Item {
                   text: root.t("send")
                   color: parent.canSend ? Commons.Color.background : root.dim
                   font.family: root.face
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: root.fs(Style.font.caption)
                   font.bold: true
                 }
 
@@ -5545,124 +6755,80 @@ Item {
             }
           }
 
-          // 8. CLEAN TEXT SUGGESTION CHIPS (LEFT) + COPY CHAT & HISTORY (RIGHT BELOW INPUT BAR)
+          // 8. ULTRA-SLIM FOOTER (Active sticky prompt pill on left + compact icon actions on right)
           Item {
             width: parent.width
-            height: Math.max(chipsFlow.visible ? chipsFlow.implicitHeight : 0, bottomRightActions.height)
+            height: root.sp(22)
 
-            Flow {
-              id: chipsFlow
+            // Active Sticky Prompt indicator pill (only shown when a sticky prompt is armed)
+            Rectangle {
+              id: activeStickyPill
+              visible: root.stickyPrompt !== ""
               anchors.left: parent.left
-              anchors.top: parent.top
-              width: Math.max(Style.space(100), parent.width - bottomRightActions.width - Style.space(8))
-              spacing: Style.space(5)
-              visible: root.aiPrompts.length > 0 || root.customPrompts.length > 0
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.min(Math.max(root.sp(60), parent.width - bottomRightActions.width - root.sp(8)), activeStickyRow.implicitWidth + root.sp(10))
+              height: root.sp(20)
+              radius: root.sp(5)
+              color: Util.alpha(Commons.Color.accent, 0.14)
+              border.width: 1
+              border.color: Util.alpha(Commons.Color.accent, 0.45)
+              clip: true
 
-              Repeater {
-                model: root.aiPrompts
-                delegate: Rectangle {
-                  id: aiChip
-                  required property string modelData
-                  readonly property bool isSelected: root.draft === modelData
+              Row {
+                id: activeStickyRow
+                anchors.centerIn: parent
+                spacing: root.sp(4)
 
-                  width: Math.min(chipsFlow.width, aiChipLbl.implicitWidth + Style.space(10))
-                  height: Style.space(24)
-                  radius: Style.space(6)
-                  color: isSelected ? Util.alpha(Commons.Color.accent, 0.14) : (aiChipMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                  border.width: 1
-                  border.color: isSelected ? Util.alpha(Commons.Color.accent, 0.65) : (aiChipMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08))
-                  clip: true
+                PlainText {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: "📌"
+                  font.family: root.face
+                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                }
 
-                  PlainText {
-                    id: aiChipLbl
-                    anchors.centerIn: parent
-                    width: Math.min(implicitWidth, Math.max(0, chipsFlow.width - Style.space(10)))
-                    text: modelData
-                    color: aiChipMouse.containsMouse || isSelected ? root.fg : Util.alpha(root.dim, 0.85)
-                    font.family: root.face
-                    font.pixelSize: Style.font.caption
-                    elide: Text.ElideRight
-                  }
+                PlainText {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Math.min(implicitWidth, Math.max(root.sp(24), activeStickyPill.width - root.sp(34)))
+                  text: root.stickyPrompt
+                  color: Commons.Color.accent
+                  font.family: root.face
+                  font.pixelSize: Math.max(9, root.fs(Style.font.caption) - 1)
+                  font.bold: true
+                  elide: Text.ElideRight
+                }
 
+                PlainText {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: "×"
+                  color: stickyClrMouse.containsMouse ? Commons.Color.urgent : root.dim
+                  font.family: root.face
+                  font.pixelSize: root.fs(Style.font.caption)
+                  font.bold: true
                   MouseArea {
-                    id: aiChipMouse
+                    id: stickyClrMouse
                     anchors.fill: parent
+                    anchors.margins: -4
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onContainsMouseChanged: root.setHover(aiChip, containsMouse, root.t("tipAiChip"))
-                    onClicked: {
-                      root.tooltipShown = false
-                      root.usePrompt(modelData)
-                    }
+                    onClicked: root.setStickyPrompt("")
                   }
                 }
               }
 
-              Repeater {
-                model: root.customPrompts
-                delegate: Rectangle {
-                  id: customChip
-                  required property string modelData
-                  readonly property bool isSelected: root.draft === modelData
-
-                  width: Math.min(chipsFlow.width, customChipRow.implicitWidth + Style.space(10))
-                  height: Style.space(24)
-                  radius: Style.space(6)
-                  color: isSelected ? Util.alpha(root.colSuccess, 0.14) : (customChipMouse.containsMouse ? root.surfaceHover : Util.alpha(root.fg, 0.025))
-                  border.width: 1
-                  border.color: isSelected ? Util.alpha(root.colSuccess, 0.65) : (customChipMouse.containsMouse ? Util.alpha(root.fg, 0.22) : Util.alpha(root.fg, 0.08))
-
-                  Row {
-                    id: customChipRow
-                    anchors.centerIn: parent
-                    spacing: Style.space(5)
-
-                    PlainText {
-                      text: modelData
-                      color: customChipMouse.containsMouse || isSelected ? root.fg : Util.alpha(root.dim, 0.85)
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                      elide: Text.ElideRight
-                      width: Math.min(implicitWidth, chipsFlow.width - Style.space(34))
-                    }
-
-                    PlainText {
-                      text: "×"
-                      color: delMouse.containsMouse ? Commons.Color.urgent : Util.alpha(root.dim, 0.65)
-                      font.family: root.face
-                      font.pixelSize: Style.font.caption
-                      font.bold: true
-
-                      MouseArea {
-                        id: delMouse
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onContainsMouseChanged: root.setHover(customChip, containsMouse, root.t("tipCustomChip"))
-                        onClicked: {
-                          root.clearHover()
-                          root.removeCustomPrompt(modelData)
-                        }
-                      }
-                    }
-                  }
-
-                  MouseArea {
-                    id: customChipMouse
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    width: parent.width - Style.space(22)
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onContainsMouseChanged: root.setHover(customChip, containsMouse, root.t("tipCustomChip"))
-                    onClicked: function(mouse) {
-                      root.clearHover()
-                      if (mouse.button === Qt.RightButton) root.removeCustomPrompt(modelData)
-                      else root.usePrompt(modelData)
-                    }
+              MouseArea {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Math.max(0, parent.width - root.sp(18))
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: root.setHover(activeStickyPill, containsMouse, root.t("tipStickyPill"))
+                onClicked: {
+                  root.promptsDrawerOpen = !root.promptsDrawerOpen
+                  if (root.promptsDrawerOpen) {
+                    root.modelPickerOpen = false
+                    root.historyDrawerOpen = false
+                    root.screenshotsDrawerOpen = false
                   }
                 }
               }
@@ -5671,23 +6837,46 @@ Item {
             Row {
               id: bottomRightActions
               anchors.right: parent.right
-              anchors.top: parent.top
-              spacing: Style.space(5)
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: root.sp(4)
+
+              // Sticky & Saved Prompts drawer button (1-click stick if draft has text, else opens drawer)
+              NavButton {
+                icon: "📌"
+                label: root.stickyPrompt !== "" ? "" : (root.customPrompts.length > 0 ? String(root.customPrompts.length) : "")
+                tip: root.t("tipStickyBtn")
+                active: root.promptsDrawerOpen || root.stickyPrompt !== ""
+                customColor: Commons.Color.accent
+                onPressed: {
+                  var d = String(root.draft || "").replace(/^\s+|\s+$/g, "")
+                  if (d.length > 0 && !root.promptsDrawerOpen) {
+                    root.setStickyPrompt(d)
+                    root.draft = ""
+                  } else {
+                    root.promptsDrawerOpen = !root.promptsDrawerOpen
+                    if (root.promptsDrawerOpen) {
+                      root.modelPickerOpen = false
+                      root.historyDrawerOpen = false
+                      root.screenshotsDrawerOpen = false
+                    }
+                  }
+                }
+              }
 
               // Terminal CLI Agent handoff icon button
               Rectangle {
                 id: cliIconBtn
                 visible: root.imagePath !== ""
-                width: Style.space(26)
-                height: Style.space(24)
-                radius: Style.space(6)
+                width: root.sp(22)
+                height: root.sp(21)
+                radius: root.sp(5)
                 color: cliIconMouse.containsMouse
                   ? root.surfaceHover
-                  : (root.systemDebug ? Util.alpha(Commons.Color.urgent, 0.14) : Util.alpha(root.fg, 0.025))
-                border.width: 1
+                  : (root.systemDebug ? Util.alpha(Commons.Color.urgent, 0.14) : "transparent")
+                border.width: (cliIconMouse.containsMouse || root.systemDebug) ? 1 : 0
                 border.color: cliIconMouse.containsMouse
                   ? (root.systemDebug ? Commons.Color.urgent : Commons.Color.accent)
-                  : (root.systemDebug ? Util.alpha(Commons.Color.urgent, 0.65) : Util.alpha(root.fg, 0.08))
+                  : Util.alpha(Commons.Color.urgent, 0.65)
 
                 Behavior on color { ColorAnimation { duration: Style.duration(120) } }
                 Behavior on border.color { ColorAnimation { duration: Style.duration(120) } }
@@ -5695,11 +6884,11 @@ Item {
                 Canvas {
                   id: cliLogoCanvas
                   anchors.centerIn: parent
-                  width: Style.space(15)
-                  height: Style.space(13)
+                  width: root.sp(13)
+                  height: root.sp(11)
                   property color strokeColor: root.systemDebug
                     ? Commons.Color.urgent
-                    : (cliIconMouse.containsMouse ? Commons.Color.accent : root.fg)
+                    : (cliIconMouse.containsMouse ? Commons.Color.accent : root.dim)
                   onStrokeColorChanged: requestPaint()
                   onWidthChanged: requestPaint()
                   onHeightChanged: requestPaint()
@@ -5707,14 +6896,13 @@ Item {
                     var ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
                     ctx.strokeStyle = strokeColor
-                    ctx.lineWidth = Math.max(1.3, width * 0.1)
+                    ctx.lineWidth = Math.max(1.2, width * 0.1)
                     ctx.lineCap = "round"
                     ctx.lineJoin = "round"
-                    // Rounded terminal frame
                     var pad = 1.0
                     var rw = width - pad * 2
                     var rh = height - pad * 2
-                    var r = Math.min(2.6, rh * 0.25)
+                    var r = Math.min(2.4, rh * 0.25)
                     ctx.beginPath()
                     ctx.moveTo(pad + r, pad)
                     ctx.lineTo(pad + rw - r, pad)
@@ -5727,13 +6915,11 @@ Item {
                     ctx.quadraticCurveTo(pad, pad, pad + r, pad)
                     ctx.closePath()
                     ctx.stroke()
-                    // Prompt chevron ">"
                     ctx.beginPath()
                     ctx.moveTo(width * 0.26, height * 0.34)
                     ctx.lineTo(width * 0.46, height * 0.52)
                     ctx.lineTo(width * 0.26, height * 0.70)
                     ctx.stroke()
-                    // Prompt cursor "_"
                     ctx.beginPath()
                     ctx.moveTo(width * 0.54, height * 0.68)
                     ctx.lineTo(width * 0.76, height * 0.68)
@@ -5776,7 +6962,11 @@ Item {
                 customColor: Commons.Color.accent
                 onPressed: {
                   root.historyDrawerOpen = !root.historyDrawerOpen
-                  root.modelPickerOpen = false
+                  if (root.historyDrawerOpen) {
+                    root.modelPickerOpen = false
+                    root.screenshotsDrawerOpen = false
+                    root.promptsDrawerOpen = false
+                  }
                 }
               }
             }
@@ -5789,9 +6979,9 @@ Item {
           z: 100
           x: root.tooltipX
           y: root.tooltipY
-          implicitWidth: Math.min(mainCard.width - Style.space(20), tooltipLabel.implicitWidth + Style.space(18))
-          implicitHeight: tooltipLabel.implicitHeight + Style.space(10)
-          radius: Style.space(7)
+          implicitWidth: Math.min(mainCard.width - root.sp(16), tooltipLabel.implicitWidth + root.sp(14))
+          implicitHeight: tooltipLabel.implicitHeight + root.sp(8)
+          radius: root.sp(6)
           color: Util.alpha(Commons.Color.tooltip.background, 0.97)
           border.width: 1
           border.color: Commons.Color.tooltip.border
@@ -5802,11 +6992,11 @@ Item {
           PlainText {
             id: tooltipLabel
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, mainCard.width - Style.space(38))
+            width: Math.min(implicitWidth, mainCard.width - root.sp(30))
             text: root.hoverTip
             color: Commons.Color.tooltip.text
             font.family: root.face
-            font.pixelSize: Style.font.caption
+            font.pixelSize: root.fs(Style.font.caption)
             elide: Text.ElideRight
           }
         }
@@ -5969,7 +7159,27 @@ Item {
           contentHeight: stealthText.implicitHeight
           clip: true
           boundsBehavior: Flickable.StopAtBounds
-          interactive: contentHeight > height + 2
+          interactive: false
+
+          WheelHandler {
+            id: stealthWheel
+            enabled: stealthScroll.contentHeight > stealthScroll.height + 1
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(event) {
+              var maxY = Math.max(0, stealthScroll.contentHeight - stealthScroll.height)
+              if (maxY <= 0) {
+                event.accepted = false
+                return
+              }
+              var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y * 0.55)
+              if (dy === 0) {
+                event.accepted = false
+                return
+              }
+              stealthScroll.contentY = Math.max(0, Math.min(maxY, stealthScroll.contentY - dy))
+              event.accepted = true
+            }
+          }
 
           TextEdit {
             id: stealthText
@@ -5984,6 +7194,7 @@ Item {
             font.family: root.face
             font.pixelSize: Style.font.body
             wrapMode: TextEdit.WordWrap
+            Keys.onPressed: function(event) { root.handleTextEditKey(event, stealthText, false) }
           }
         }
 
@@ -6049,9 +7260,7 @@ Item {
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: {
-                if (copyProc.running) copyProc.running = false
-                copyProc.command = [binPath(), "copy", root.stealthPopupAnswer]
-                copyProc.running = true
+                if (!root.copyRawText(root.stealthPopupAnswer)) return
                 root.copiedFeedback = true
                 copyResetTimer.restart()
               }

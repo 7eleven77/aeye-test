@@ -44,6 +44,8 @@ QtObject {
   property string localeDisplayLabel: "Auto (EN)"
   property string hudPlacement: "bottom" // bottom | top | corner | dock-right | dock-left
   property var customPrompts: []
+  property string stickyPrompt: ""
+  property var hiddenProviders: []
   property var customModels: []
   property var providerStatuses: []
   property var availableModels: ({})
@@ -72,6 +74,8 @@ QtObject {
   signal setHudPlacementRequested(string placement)
   signal addCustomPromptRequested(string phrase)
   signal removeCustomPromptRequested(string phrase)
+  signal setStickyPromptRequested(string phrase)
+  signal setProviderHiddenRequested(string vendor, bool hidden)
   signal setCustomContextRequested(string text)
   signal setContextFileRequested(string path)
   signal editContextFileRequested(string path)
@@ -100,6 +104,8 @@ QtObject {
   function requestSetHudPlacement(placement) { setHudPlacementRequested(placement) }
   function requestAddCustomPrompt(phrase) { addCustomPromptRequested(phrase) }
   function requestRemoveCustomPrompt(phrase) { removeCustomPromptRequested(phrase) }
+  function requestSetStickyPrompt(phrase) { setStickyPromptRequested(phrase) }
+  function requestSetProviderHidden(vendor, hidden) { setProviderHiddenRequested(vendor, hidden === true) }
   function requestSetCustomContext(text) { setCustomContextRequested(text) }
   function requestSetContextFile(path) { setContextFileRequested(path) }
   function requestEditContextFile(path) { editContextFileRequested(path) }

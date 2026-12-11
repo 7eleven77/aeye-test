@@ -913,6 +913,7 @@ assert "editProc.gen === root.editGen" in src, "editProc missing generation guar
 assert "if (editProc.gen !== editGen) return" in src, "onEditLine missing generation guard"
 assert "root.fullscreen && !root.editing" in src, "fullscreen mask must allow pass-through while editing"
 assert "root.effectiveDocked && !root.editing" in src, "docked mask must allow pass-through while editing"
+assert "EyeMark {" in src and "id: dragGrip" in src, "HUD header must show Aeye EyeMark logo"
 assert "root.fileUrl(root.imagePath, root.imageVersion)" in src, "main shot Image.source must explicitly bind root.imageVersion"
 assert "root.fileUrl(modelData.imagePath, root.imageVersion)" in src, "chat card Image.source must explicitly bind root.imageVersion"
 assert "editedShotAttached" in src and "editedShotPrompt" in src, "editedShot i18n keys missing"
@@ -940,7 +941,269 @@ m_esc = re.search(r"function handleEscape\([^)]*\)\s*\{(.*?)\n  \}", src, re.S)
 assert m_esc and "if (editing)" in m_esc.group(1), "handleEscape must exit edit mode instead of closing HUD"
 
 assert "id: doneEditBtn" in src and "parent.width - doneEditBtn.width - parent.spacing" in src, "compact edit strip hint must wrap within card width"
+
+# Chat copy (selection Ctrl+C/Ctrl+Shift+C + detached wl-copy) & non-stealing scroll + Super+Q close guard
+assert "function copyRawText(" in src and 'Quickshell.execDetached([binPath(), "copy", txt])' in src, "copyRawText must use detached bin/aeye copy"
+assert "function handleTextEditKey(" in src and "StandardKey.Copy" in src, "handleTextEditKey must handle Ctrl+C via wl-copy"
+assert src.count("handleTextEditKey(") >= 8, "handleTextEditKey must be wired to all chat TextEdit blocks and draftInput"
+assert "id: middleWheel" in src and "id: stealthWheel" in src, "middleScroll and stealthScroll must use WheelHandler with interactive: false so text selection works"
+assert 'Quickshell.execDetached([binPath(), "hypr-close-guard"])' in src, "showWindow must arm hypr-close-guard so Super+Q closes Aeye"
+assert "event.key === Qt.Key_Q || event.key === Qt.Key_W" in src, "winRoot must also handle Meta+Q/W close fallback"
 PY
+
+echo "=== 18. Copy & Hyprland Super+Q close guard ==="
+# 18a. aeye copy invokes wl-copy --type text/plain with exact stdin payload
+COPY_BIN="$tmp_dir/mock-copy-bin"
+mkdir -p "$COPY_BIN"
+cat > "$COPY_BIN/wl-copy" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$MOCK_COPY_ARGS"
+cat > "$MOCK_COPY_OUT"
+EOF
+chmod +x "$COPY_BIN/wl-copy"
+MOCK_COPY_ARGS="$tmp_dir/copy-args.txt"
+MOCK_COPY_OUT="$tmp_dir/copy-out.txt"
+PATH="$COPY_BIN:$PATH" MOCK_COPY_ARGS="$MOCK_COPY_ARGS" MOCK_COPY_OUT="$MOCK_COPY_OUT" \
+  "$ROOT/bin/aeye" copy $'- line 1\n- line 2'
+if [[ "$(cat "$MOCK_COPY_ARGS" 2>/dev/null)" == "--type text/plain" ]] \
+  && [[ "$(cat "$MOCK_COPY_OUT" 2>/dev/null)" == $'- line 1\n- line 2' ]]; then
+  ok "aeye copy writes exact text via wl-copy --type text/plain"
+else
+  fail "aeye copy failed: args=$(cat "$MOCK_COPY_ARGS" 2>/dev/null) out=$(cat "$MOCK_COPY_OUT" 2>/dev/null)"
+fi
+
+# 18b. aeye hypr-close-guard only wraps stock SUPER+Q/W close binds and leaves custom binds alone
+HYPR_BIN="$tmp_dir/mock-hypr-bin"
+mkdir -p "$HYPR_BIN"
+cat > "$HYPR_BIN/hyprctl" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == "binds" && $2 == "-j" ]]; then
+  cat <<'JSON'
+[
+  {"modmask": 64, "key": "Q", "dispatcher": "HL.Dispatcher(close)", "arg": "103"},
+  {"modmask": 64, "key": "W", "dispatcher": "HL.Dispatcher(exec_cmd)", "arg": "custom-w"}
+]
+JSON
+  exit 0
+fi
+if [[ $1 == "eval" ]]; then
+  printf '%s' "$2" > "$MOCK_HYPR_LUA"
+  exit 0
+fi
+exit 0
+EOF
+chmod +x "$HYPR_BIN/hyprctl"
+MOCK_HYPR_LUA="$tmp_dir/hypr-guard.lua"
+PATH="$HYPR_BIN:$PATH" HYPRLAND_INSTANCE_SIGNATURE="test-sig" MOCK_HYPR_LUA="$MOCK_HYPR_LUA" \
+  "$ROOT/bin/aeye" hypr-close-guard
+if [[ -s "$MOCK_HYPR_LUA" ]] \
+  && grep -q '"SUPER + Q"' "$MOCK_HYPR_LUA" \
+  && ! grep -q '"SUPER + W"' "$MOCK_HYPR_LUA" \
+  && grep -q 'namespace = "aeye"' "$MOCK_HYPR_LUA" \
+  && grep -q 'namespace = "omasnap"' "$MOCK_HYPR_LUA" \
+  && grep -q 'hl.dsp.window.close()' "$MOCK_HYPR_LUA"; then
+  ok "aeye hypr-close-guard wraps only stock Super+Q/W close binds with layer-safe fallback"
+else
+  fail "aeye hypr-close-guard generated unexpected Lua: $(cat "$MOCK_HYPR_LUA" 2>/dev/null)"
+fi
+
+echo "=== 19. Dedicated Aeye screenshots folder, gallery & lightweight UI upgrades ==="
+# 19a. aeye screenshots-dir & list-screenshots (empty, filtering, mtime ordering, limit)
+aeye_shots_test_dir="$tmp_dir/aeye_shots_dir"
+got_shots_dir="$(AEYE_SCREENSHOT_DIR="$aeye_shots_test_dir" "$ROOT/bin/aeye" screenshots-dir)"
+empty_list="$(AEYE_SCREENSHOT_DIR="$aeye_shots_test_dir" "$ROOT/bin/aeye" list-screenshots 10)"
+if [[ $got_shots_dir == "$aeye_shots_test_dir" && -d $aeye_shots_test_dir && $empty_list == "[]" ]]; then
+  ok "aeye screenshots-dir creates dedicated folder and list-screenshots returns [] when empty"
+else
+  fail "aeye screenshots-dir / empty list failed (dir='$got_shots_dir', list='$empty_list')"
+fi
+
+printf '\x89PNG\r\n\x1a\nold' >"$aeye_shots_test_dir/aeye-older.png"
+touch -d "2026-01-01 10:00:00" "$aeye_shots_test_dir/aeye-older.png"
+printf '\x89PNG\r\n\x1a\nnew' >"$aeye_shots_test_dir/aeye-newer.png"
+touch -d "2026-01-02 11:30:00" "$aeye_shots_test_dir/aeye-newer.png"
+printf '\x89PNG\r\n\x1a\nhidden' >"$aeye_shots_test_dir/.hidden.png"
+: >"$aeye_shots_test_dir/empty.png"
+printf 'not-an-image' >"$aeye_shots_test_dir/notes.txt"
+
+shots_list="$(AEYE_SCREENSHOT_DIR="$aeye_shots_test_dir" "$ROOT/bin/aeye" list-screenshots 10)"
+if printf '%s' "$shots_list" | jq -e '
+  length == 2
+  and .[0].name == "aeye-newer.png"
+  and .[1].name == "aeye-older.png"
+  and (.[0] | has("path") and has("timeLabel") and has("mtime"))
+' >/dev/null 2>&1; then
+  ok "aeye list-screenshots filters dotfiles/0B/non-images and sorts newest-first"
+else
+  fail "aeye list-screenshots unexpected output ($shots_list)"
+fi
+
+shots_limited="$(AEYE_SCREENSHOT_DIR="$aeye_shots_test_dir" "$ROOT/bin/aeye" list-screenshots 1)"
+if printf '%s' "$shots_limited" | jq -e 'length == 1 and .[0].name == "aeye-newer.png"' >/dev/null 2>&1; then
+  ok "aeye list-screenshots respects limit parameter"
+else
+  fail "aeye list-screenshots limit failed ($shots_limited)"
+fi
+
+# 19b. capture-path saves into AEYE_SCREENSHOT_DIR via isolated staging dir and handles cancel + same-second collision
+cap_fakebin="$tmp_dir/cap_fakebin"
+mkdir -p "$cap_fakebin"
+for cmd in bash mktemp mkdir rm cp mv chmod find dirname basename date sleep head cat id; do
+  cmd_path="$(command -v "$cmd" 2>/dev/null || true)"
+  [[ -n $cmd_path ]] && ln -sf "$cmd_path" "$cap_fakebin/$cmd"
+done
+printf '#!/usr/bin/env bash\ncat >/dev/null\n' >"$cap_fakebin/wl-copy"
+cat >"$cap_fakebin/omasnap" <<'EOF'
+#!/usr/bin/env bash
+printf '\x89PNG\r\n\x1a\nCAP_BYTES' >"$OMASNAP_SCREENSHOT_DIR/raw-shot.png"
+EOF
+chmod +x "$cap_fakebin/wl-copy" "$cap_fakebin/omasnap"
+
+cap_dest="$tmp_dir/cap_aeye_folder"
+cap_out1="$(PATH="$cap_fakebin" AEYE_SCREENSHOT_DIR="$cap_dest" XDG_RUNTIME_DIR="$tmp_dir/rt_cap1" "$ROOT/bin/aeye" capture-path 2>&1 || true)"
+cap_out2="$(PATH="$cap_fakebin" AEYE_SCREENSHOT_DIR="$cap_dest" XDG_RUNTIME_DIR="$tmp_dir/rt_cap1" "$ROOT/bin/aeye" capture-path 2>&1 || true)"
+cap_p1="${cap_out1#OK	}"
+cap_p2="${cap_out2#OK	}"
+if [[ $cap_out1 == OK$'\t'"$cap_dest"/aeye-*.png && $cap_out2 == OK$'\t'"$cap_dest"/aeye-*.png \
+   && -f $cap_p1 && -f $cap_p2 && $cap_p1 != "$cap_p2" ]]; then
+  ok "aeye capture-path saves uniquely into dedicated Aeye screenshots folder"
+else
+  fail "aeye capture-path dedicated folder save failed (out1='$cap_out1', out2='$cap_out2')"
+fi
+
+cat >"$cap_fakebin/omasnap" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$cap_fakebin/omasnap"
+cap_cancel_dir="$tmp_dir/cap_cancel_folder"
+cap_cancel="$(PATH="$cap_fakebin" AEYE_SCREENSHOT_DIR="$cap_cancel_dir" XDG_RUNTIME_DIR="$tmp_dir/rt_cap2" "$ROOT/bin/aeye" capture-path 2>&1 || true)"
+if [[ $cap_cancel == "CANCEL" && ! -d $cap_cancel_dir ]]; then
+  ok "aeye capture-path cancel emits CANCEL without creating stray files in Aeye folder"
+else
+  fail "aeye capture-path cancel unexpected (out='$cap_cancel')"
+fi
+
+# 19c-19h. Static QML & Service contract guards for all requested UX changes
+python3 -B - "$ROOT" <<'PY' \
+  && ok "QML guards: error-detect removed, hidden msg actions, provider hide/restore, sticky prompts, inline gray suggestions, autoscaling & screenshots folder drawer" \
+  || fail "QML feature regression guard failed"
+import os, re, sys
+
+root = sys.argv[1]
+panel = open(os.path.join(root, "Panel.qml"), encoding="utf-8").read()
+bar = open(os.path.join(root, "BarWidget.qml"), encoding="utf-8").read()
+svc = open(os.path.join(root, "Service.qml"), encoding="utf-8").read()
+
+# 19c. Error detect completely removed
+for forbidden in ("id: recBanner", "computeRecommendedModel", "recommendedModelIdx", "recommendedCategoryLabel", "recCode:"):
+    assert forbidden not in panel, f"Error-detect symbol still present in Panel.qml: {forbidden}"
+
+# 19d. Hidden message actions (Select/Save/Copy behind message, pop up on click without double-toggle)
+assert "property int revealedActionsTurn: -2" in panel, "revealedActionsTurn missing"
+assert "function toggleMessageActions(" in panel, "toggleMessageActions missing"
+assert "readonly property bool actionsShown:" in panel, "actionsShown missing"
+assert "selectedText.length === 0) root.toggleMessageActions(" in panel, "TextEdit TapHandler guard missing"
+# Ensure answerCard / pastAiCard do not have ancestor TapHandler double-toggling with TextEdit TapHandler
+m_ans = re.search(r"id: answerCard\b(.*?)id: answerCol\b", panel, re.S)
+assert m_ans and "TapHandler" not in m_ans.group(1) and "MouseArea" in m_ans.group(1), "answerCard must use background MouseArea, not ancestor TapHandler"
+m_past = re.search(r"id: pastAiCard\b(.*?)id: pastAiCol\b", panel, re.S)
+assert m_past and "TapHandler" not in m_past.group(1) and "MouseArea" in m_past.group(1), "pastAiCard must use background MouseArea, not ancestor TapHandler"
+# saveDrawer lives in bottomSection (after middleScroll closes) so Save works from any message turn
+assert panel.index("id: bottomSection") < panel.index("id: saveDrawer"), "saveDrawer must be inside bottomSection"
+
+# 19e. Provider removal & restoration
+for sym in ("hiddenProviders", "setProviderHidden", "isProviderHidden", "visibleProviderTabs"):
+    assert sym in panel, f"Panel.qml missing provider removal symbol: {sym}"
+for sym in ("hiddenProviders", "isProviderHidden", "visibleProviderStatuses", "hiddenProviderStatuses", "requestSetProviderHidden"):
+    assert sym in bar, f"BarWidget.qml missing provider removal symbol: {sym}"
+assert "property var hiddenProviders: []" in svc and "requestSetProviderHidden" in svc, "Service.qml missing hiddenProviders wiring"
+
+# 19f. Sticky prompts
+for sym in ("property string stickyPrompt", "function setStickyPrompt(", "function toggleStickyPrompt(", "promptsDrawerOpen", "id: activeStickyPill"):
+    assert sym in panel, f"Panel.qml missing sticky prompt symbol: {sym}"
+assert "readonly property string stickyPrompt:" in bar and "requestSetStickyPrompt" in bar, "BarWidget.qml missing sticky prompt wiring"
+assert "property string stickyPrompt:" in svc and "requestSetStickyPrompt" in svc, "Service.qml missing stickyPrompt wiring"
+
+# 19g. Gray inline auto-suggestions in input field + no bulky chipsFlow underneath
+for sym in ("inlineSuggestions", "activeGhostSuggestion", "matchingGhostSuffix", "function acceptGhostSuggestion(", "function cycleSuggestion(", "Keys.onTabPressed", "Keys.onUpPressed", "Keys.onDownPressed", "id: emptyGhostText", "id: suffixGhostText"):
+    assert sym in panel, f"Panel.qml missing inline ghost suggestion symbol: {sym}"
+assert "id: chipsFlow" not in panel, "Bulky chipsFlow underneath input bar must be removed"
+
+# 19h. Lightweight autoscaling + previous screenshots folder icon & drawer
+for sym in ("readonly property real uiScale:", "function sp(", "function fs(", "id: shotsFolderBtn", "id: screenshotsDrawer", "screenshotsDrawerOpen", "list-screenshots", "open-screenshots-dir", "screenshotsDirDisplay", "id: shotsFlick"):
+    assert sym in panel, f"Panel.qml missing autoscaling / screenshots drawer symbol: {sym}"
+
+# 19i. Regression guards for docked uiScale, watch dedup, saveTargetTurn, all-hidden providers, sticky initial analyze & contentWidth suffix
+assert "win.screen && win.screen.width" in panel, "uiScale must read screen dimensions so docked mode does not collapse scale"
+assert "lastComposedPath" in panel and "lastComposedMs" in panel, "Panel.qml must deduplicate watch events against recent compose() captures"
+assert "saveTargetTurn" in panel and "root.saveTargetTurn === 999999" in panel and "root.saveTargetTurn === turnIdx" in panel, "saveDrawer ownership must be isolated per message turn"
+assert "function startInitialAnalyze(" in panel and "showingStickyPlaceholder" in panel, "stickyPrompt must apply across initial analyze and align with emptyGhostText"
+assert "Math.ceil(draftInput.contentWidth)" in panel, "suffixGhostText must align via reactive draftInput.contentWidth"
+assert "root.providerDisplayLabel(modelData)" in panel, "Restore chips must render friendly provider names"
+assert "return filtered.length > 0 ? filtered : fallback" not in bar, "BarWidget.qml must not resurrect hidden fallback providers when all are hidden"
+assert "tipAutoScan:" in bar and "suggests switching to the best active AI model" not in bar, "BarWidget.qml must not advertise removed error-detect switch banner"
+
+# 19j. Subtle specialist model hint (incl. code), terminal close+follow, bottom-inside answer actions, prominent Image/Edit
+assert "id: specialistHintRow" in panel and "function updateSpecialistHint(" in panel, "Panel.qml missing subtle specialist model hint"
+assert "hintBetterCode" in panel and "hintSwitch" in panel, "Panel.qml missing localized specialist hint keys"
+assert 'Quickshell.execDetached([binPath(), "terminal", text])' in panel, "openTerminal must launch detached"
+m_term = re.search(r"function openTerminal\([^)]*\)\s*\{(.*?)\n  \}", panel, re.S)
+assert m_term and "closeWindow()" in m_term.group(1), "openTerminal must close Aeye HUD immediately"
+assert "id: answerActionsBar" in panel and "id: pastActionsBar" in panel, "Select/Save/Copy must live in bottom action bars inside answerCard and pastAiCard"
+assert "id: ansHeaderRight" not in panel and "id: pastAiHeaderRight" not in panel, "Select/Save/Copy must no longer sit in top message header row"
+assert 'icon: "◫"' in panel and 'icon: "✎"' in panel and "property bool prominent: false" in panel, "Image and Edit buttons must have crisp icons and prominent styling"
+PY
+
+# 19k. aeye terminal copies payload, launches omarchy-agent detached, and focuses the new Hyprland window
+TERM_BIN="$tmp_dir/mock-term-bin"
+mkdir -p "$TERM_BIN"
+TERM_STATE="$tmp_dir/term-state"
+mkdir -p "$TERM_STATE"
+cat > "$TERM_BIN/wl-copy" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$TERM_STATE/wl-args"
+cat > "$TERM_STATE/wl-body"
+EOF
+cat > "$TERM_BIN/omarchy-agent" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$TERM_STATE/agent-args"
+touch "$TERM_STATE/spawned"
+EOF
+cat > "$TERM_BIN/hyprctl" <<EOF
+#!/usr/bin/env bash
+if [[ \$1 == "clients" && \$2 == "-j" ]]; then
+  if [[ -f "$TERM_STATE/spawned" ]]; then
+    echo '[{"address":"0x111","class":"kitty"},{"address":"0x222","class":"org.omarchy.agent"}]'
+  else
+    echo '[{"address":"0x111","class":"kitty"}]'
+  fi
+  exit 0
+fi
+if [[ \$1 == "dispatch" && \$2 == "focuswindow" ]]; then
+  printf '%s' "\$3" > "$TERM_STATE/focused"
+  exit 0
+fi
+exit 0
+EOF
+chmod +x "$TERM_BIN/wl-copy" "$TERM_BIN/omarchy-agent" "$TERM_BIN/hyprctl"
+PATH="$TERM_BIN:$PATH" HYPRLAND_INSTANCE_SIGNATURE="test-sig" "$ROOT/bin/aeye" terminal "hello-terminal-handoff"
+if [[ "$(cat "$TERM_STATE/wl-args" 2>/dev/null)" == "--type text/plain" ]] \
+  && [[ "$(cat "$TERM_STATE/wl-body" 2>/dev/null)" == "hello-terminal-handoff" ]] \
+  && grep -q "hello-terminal-handoff" "$TERM_STATE/agent-args" 2>/dev/null \
+  && [[ "$(cat "$TERM_STATE/focused" 2>/dev/null)" == "address:0x222" ]]; then
+  ok "aeye terminal launches omarchy-agent detached and focuses spawned window in Hyprland"
+else
+  fail "aeye terminal follow failed: focused=$(cat "$TERM_STATE/focused" 2>/dev/null) args=$(cat "$TERM_STATE/agent-args" 2>/dev/null)"
+fi
+
+if [[ -x /usr/lib/qt6/bin/qmltestrunner && -f "$ROOT/tests/tst_hud_interactions.qml" ]]; then
+  if QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input "$ROOT/tests/tst_hud_interactions.qml" >/dev/null 2>&1; then
+    ok "Qt 6.12 qmltestrunner HUD interaction tests (click-reveal, drag-select, saveTargetTurn, Tab/Right/Up/Down ghost + sticky, no-jitter provider ×)"
+  else
+    fail "Qt 6.12 qmltestrunner HUD interaction tests failed"
+  fi
+fi
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

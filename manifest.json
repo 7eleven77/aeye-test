@@ -6,7 +6,7 @@
   "author": "7eleven77",
   "license": "MIT",
   "homepage": "https://github.com/7eleven77/Aeye",
-  "description": "Instant AI screenshot, inline annotation, and vision overlay for Omarchy.",
+  "description": "An AI screenshotter for Omarchy. Snap anything on screen, point, and ask.",
   "kinds": ["panel", "bar-widget", "service"],
   "keepLoaded": true,
   "entryPoints": {
@@ -16,7 +16,7 @@
   },
   "barWidget": {
     "displayName": "Aeye",
-    "description": "Animated AI vision eye icon with quick capture, background analysis status, and Aeye settings popout.",
+    "description": "Quick screenshot capture, live analysis indicator, and Aeye controls.",
     "category": "AI",
     "allowMultiple": false,
     "defaultSection": "right"
